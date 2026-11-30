@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { hasPermission, type Permission } from '../src/lib/permissions.ts'
+import { isRedirect } from '@tanstack/react-router'
+import type { QueryClient } from '@tanstack/react-query'
+import { hasPermission, requireSession, type Permission } from '../src/lib/permissions.ts'
 
 const cases: { permission: Permission; allowed: string[][]; denied: string[][] }[] = [
   { permission: 'manageUsers', allowed: [['Administrator']], denied: [[], ['Technician'], ['Quality Manager']] },
@@ -17,3 +19,9 @@ for (const { permission, allowed, denied } of cases) {
     for (const roles of denied) assert.equal(hasPermission({ roles }, permission), false, `roles: ${roles}`)
   })
 }
+test('initial-password session cannot use protected features', async () => {
+  const session = { userId: 'newuser', roles: ['Administrator', 'Technician'], passwordChangeRequired: true }
+  for (const { permission } of cases) assert.equal(hasPermission(session, permission), false, permission)
+  const client = { fetchQuery: () => Promise.resolve(session) } as unknown as QueryClient
+  await assert.rejects(requireSession(client), error => isRedirect(error) && error.options.to === '/change-password')
+})

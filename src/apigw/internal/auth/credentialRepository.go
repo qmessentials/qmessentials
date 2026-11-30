@@ -16,8 +16,8 @@ func NewSQLCredentialRepository(db *sql.DB) CredentialRepository {
 
 func (r SQLCredentialRepository) Get(ctx context.Context, id string) (CredentialRecord, error) {
 	var record CredentialRecord
-	err := r.db.QueryRowContext(ctx, `select user_id, password_hash, disabled from users where user_id = $1`, id).
-		Scan(&record.UserID, &record.PasswordHash, &record.Disabled)
+	err := r.db.QueryRowContext(ctx, `select user_id, password_hash, disabled, password_change_required from users where user_id = $1`, id).
+		Scan(&record.UserID, &record.PasswordHash, &record.Disabled, &record.PasswordChangeRequired)
 	if errors.Is(err, sql.ErrNoRows) {
 		return CredentialRecord{}, ErrUserNotFound
 	}
@@ -35,7 +35,7 @@ func (r SQLCredentialRepository) Create(ctx context.Context, id, hash string) er
 
 func (r SQLCredentialRepository) SetPassword(ctx context.Context, id, hash string) error {
 	result, err := r.db.ExecContext(ctx,
-		`update users set password_hash = $2, updated_at = now() where user_id = $1`, id, hash)
+		`update users set password_hash = $2, password_change_required = false, updated_at = now() where user_id = $1`, id, hash)
 	return affectedUser(result, err)
 }
 

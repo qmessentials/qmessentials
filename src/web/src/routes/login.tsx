@@ -3,6 +3,7 @@ import {useMutation, useQueryClient} from "@tanstack/react-query";
 import {useState, type FormEvent} from "react";
 import {logIn} from "../lib/api.ts";
 import { sessionQueries } from '@/lib/auth/queries'
+import { PasswordField } from '@/components/PasswordField'
 
 export const Route = createFileRoute('/login')({
   component: Login,
@@ -15,9 +16,9 @@ function Login() {
     const [password, setPassword] = useState('')
     const loginMutation = useMutation({
         mutationFn: logIn,
-        onSuccess: async () => {
+        onSuccess: async (result) => {
             await queryClient.invalidateQueries({queryKey: sessionQueries.current().queryKey})
-            await navigate({to: '/', replace: true})
+            await navigate({to: result.passwordChangeRequired ? '/change-password' : '/', replace: true})
         }
     })
     function submit(event: FormEvent<HTMLFormElement>) {
@@ -35,11 +36,7 @@ function Login() {
             <input className="w-full rounded border p-2" autoComplete="username" required
               value={userId} onChange={event => setUserId(event.target.value)} />
           </label>
-          <label className="block">
-            <span className="block mb-1">Password</span>
-            <input className="w-full rounded border p-2" type="password" autoComplete="current-password" required
-              value={password} onChange={event => setPassword(event.target.value)} />
-          </label>
+          <PasswordField label="Password" autoComplete="current-password" value={password} onChange={setPassword} />
           <button className="bg-blue-500 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded"
             type="submit" disabled={loginMutation.isPending}>Log In</button>
           {loginMutation.isError && <p role="alert">Invalid user ID or password.</p>}

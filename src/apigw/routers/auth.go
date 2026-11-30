@@ -31,6 +31,11 @@ func registerAuthRoutes(r *gin.RouterGroup, credentials auth.Credentials, sessio
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "Internal Server Error"})
 			return
 		}
+		u, err := users.Get(c.Request.Context(), userID)
+		if err != nil {
+			userError(c, err)
+			return
+		}
 		token, expires, err := sessions.Create(c.Request.Context(), userID)
 		if err != nil {
 			slog.Error("Failed to create session", "error", err)
@@ -38,7 +43,7 @@ func registerAuthRoutes(r *gin.RouterGroup, credentials auth.Credentials, sessio
 			return
 		}
 		setSessionCookie(c, token, expires)
-		c.JSON(http.StatusOK, gin.H{"userId": userID, "expiresAt": expires})
+		c.JSON(http.StatusOK, gin.H{"userId": userID, "expiresAt": expires, "passwordChangeRequired": u.PasswordChangeRequired})
 	})
 	r.POST("/session/renew", func(c *gin.Context) {
 		token, err := sessionToken(c)
@@ -70,7 +75,7 @@ func registerAuthRoutes(r *gin.RouterGroup, credentials auth.Credentials, sessio
 			userError(c, err)
 			return
 		}
-		c.JSON(http.StatusOK, gin.H{"userId": userID, "roles": u.Roles})
+		c.JSON(http.StatusOK, gin.H{"userId": userID, "roles": u.Roles, "passwordChangeRequired": u.PasswordChangeRequired})
 	})
 	r.POST("/logout", func(c *gin.Context) {
 		token, err := sessionToken(c)

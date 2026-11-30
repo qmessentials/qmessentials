@@ -20,5 +20,18 @@ export async function logIn (credentials: { userId: string; password: string }) 
         throw new Error('Login failed')
     }
 
-    return response.json()
+    return response.json() as Promise<{userId: string; passwordChangeRequired: boolean}>
+}
+
+export async function changePassword(input: {userId: string; oldPassword: string; newPassword: string}) {
+    const response = await fetch(`${apiUrl}/change-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(input),
+        credentials: 'include',
+    })
+    if (!response.ok) {
+        const result = await response.json().catch(() => ({}))
+        throw new Error(result.error || 'Password change failed')
+    }
 }

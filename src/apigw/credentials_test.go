@@ -37,6 +37,7 @@ func (r *memoryCredentialRepository) SetPassword(_ context.Context, id, hash str
 		return auth.ErrUserNotFound
 	}
 	record.PasswordHash = hash
+	record.PasswordChangeRequired = false
 	r.records[id] = record
 	return nil
 }

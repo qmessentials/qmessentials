@@ -24,9 +24,10 @@ var (
 const bcryptCost = 12
 
 type CredentialRecord struct {
-	UserID       string
-	PasswordHash string
-	Disabled     bool
+	UserID                 string
+	PasswordHash           string
+	Disabled               bool
+	PasswordChangeRequired bool
 }
 
 type CredentialRepository interface {

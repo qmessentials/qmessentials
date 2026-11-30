@@ -37,6 +37,7 @@ const Navbar: React.FC = () => {
             {session.data ? (
               <>
                 <span className="text-gray-900 dark:text-white">{session.data.userId}</span>
+                <Link to="/change-password" className="text-gray-900 dark:text-white">Change Password</Link>
                 <button type="button" onClick={() => logout.mutate()} disabled={logout.isPending}
                   className="text-gray-900 dark:text-white">Sign out</button>
               </>
