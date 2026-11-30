@@ -19,6 +19,33 @@ for (const { permission, allowed, denied } of cases) {
     for (const roles of denied) assert.equal(hasPermission({ roles }, permission), false, `roles: ${roles}`)
   })
 }
+
+test('session guard waits for a pending check', async () => {
+  let resolveSession!: (session: { userId: string; roles: string[] }) => void
+  const session = new Promise<{ userId: string; roles: string[] }>(resolve => { resolveSession = resolve })
+  const client = { fetchQuery: () => session } as unknown as QueryClient
+  let completed = false
+  const check = requireSession(client).then(() => { completed = true })
+
+  await Promise.resolve()
+  assert.equal(completed, false)
+  assert.equal(hasPermission(undefined, 'viewSamples'), false)
+
+  resolveSession({ userId: 'technician', roles: ['Technician'] })
+  await check
+  assert.equal(completed, true)
+})
+
+test('session guard preserves backend failures as errors', async () => {
+  const client = { fetchQuery: () => Promise.reject(new Error('Session request failed')) } as unknown as QueryClient
+  await assert.rejects(requireSession(client), /Session request failed/)
+})
+
+test('session guard redirects a signed-out user to login', async () => {
+  const client = { fetchQuery: () => Promise.resolve(null) } as unknown as QueryClient
+  await assert.rejects(requireSession(client), error => isRedirect(error))
+})
+
 test('initial-password session cannot use protected features', async () => {
   const session = { userId: 'newuser', roles: ['Administrator', 'Technician'], passwordChangeRequired: true }
   for (const { permission } of cases) assert.equal(hasPermission(session, permission), false, permission)
