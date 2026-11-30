@@ -11,18 +11,8 @@ import (
 )
 
 func registerAdminRoutes(admin *gin.RouterGroup, sessions auth.Sessions, users auth.Users) {
-	admin.Use(func(c *gin.Context) {
-		token, err := sessionToken(c)
-		if err != nil {
-			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized"})
-			return
-		}
-		id, err := sessions.Validate(c.Request.Context(), token)
-		if err != nil {
-			sessionError(c, err)
-			c.Abort()
-			return
-		}
+	admin.Use(authenticateSession(sessions), func(c *gin.Context) {
+		id := c.GetString(authenticatedUserIDKey)
 		allowed, err := users.IsAdministrator(c.Request.Context(), id)
 		if err != nil {
 			slog.Error("Failed to check Administrator role", "error", err)
@@ -87,11 +77,29 @@ func registerAdminRoutes(admin *gin.RouterGroup, sessions auth.Sessions, users a
 		}
 		c.Status(http.StatusNoContent)
 	})
+	admin.PUT("/users/:userId/password", func(c *gin.Context) {
+		if strings.EqualFold(c.Param("userId"), c.GetString(authenticatedUserIDKey)) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Cannot reset your own password"})
+			return
+		}
+		var request struct {
+			Password string `json:"password" binding:"required"`
+		}
+		if err := c.ShouldBindJSON(&request); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Temporary password is required"})
+			return
+		}
+		if err := users.ResetPassword(c.Request.Context(), c.Param("userId"), request.Password); err != nil {
+			userError(c, err)
+			return
+		}
+		c.Status(http.StatusNoContent)
+	})
 }
 
 func userError(c *gin.Context, err error) {
 	switch {
-	case errors.Is(err, auth.ErrInvalidUserID), errors.Is(err, auth.ErrInvalidPassword), errors.Is(err, auth.ErrInvalidRoles):
+	case errors.Is(err, auth.ErrInvalidUserID), errors.Is(err, auth.ErrInvalidPassword), errors.Is(err, auth.ErrInvalidRoles), errors.Is(err, auth.ErrPasswordUnchanged):
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 	case errors.Is(err, auth.ErrUserExists), errors.Is(err, auth.ErrLastAdministrator):
 		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})

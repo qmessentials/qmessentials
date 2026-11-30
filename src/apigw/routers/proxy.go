@@ -15,30 +15,20 @@ import (
 )
 
 func registerProxyRoutes(r *gin.RouterGroup, sessions auth.Sessions, users auth.Users, apiSharedSecret string, intakeUrl, configUrl, subscriptionUrl *url.URL) {
-	r.Any("/intake/*proxyPath", authorizeProxy(sessions, users, "intake"), func(c *gin.Context) {
+	r.Any("/intake/*proxyPath", authenticateSession(sessions), authorizeProxy(users, "intake"), func(c *gin.Context) {
 		proxyRequest(c, apiSharedSecret, intakeUrl)
 	})
-	r.Any("/config/*proxyPath", authorizeProxy(sessions, users, "config"), func(c *gin.Context) {
+	r.Any("/config/*proxyPath", authenticateSession(sessions), authorizeProxy(users, "config"), func(c *gin.Context) {
 		proxyRequest(c, apiSharedSecret, configUrl)
 	})
-	r.Any("/subscription/*proxyPath", authorizeProxy(sessions, users, "subscription"), func(c *gin.Context) {
+	r.Any("/subscription/*proxyPath", authenticateSession(sessions), authorizeProxy(users, "subscription"), func(c *gin.Context) {
 		proxyRequest(c, apiSharedSecret, subscriptionUrl)
 	})
 }
 
-func authorizeProxy(sessions auth.Sessions, users auth.Users, service string) gin.HandlerFunc {
+func authorizeProxy(users auth.Users, service string) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		token, err := sessionToken(c)
-		if err != nil {
-			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized"})
-			return
-		}
-		userID, err := sessions.Validate(c.Request.Context(), token)
-		if err != nil {
-			sessionError(c, err)
-			c.Abort()
-			return
-		}
+		userID := c.GetString(authenticatedUserIDKey)
 		user, err := users.Get(c.Request.Context(), userID)
 		if errors.Is(err, auth.ErrUserNotFound) {
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized"})
@@ -61,7 +51,6 @@ func authorizeProxy(sessions auth.Sessions, users auth.Users, service string) gi
 			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "Forbidden"})
 			return
 		}
-		c.Set("userID", userID)
 		c.Next()
 	}
 }
@@ -105,7 +94,7 @@ func hasPermission(roles []string, method, service, route string) bool {
 }
 
 func proxyRequest(c *gin.Context, apiSharedSecret string, apiUrl *url.URL) {
-	userID := c.GetString("userID")
+	userID := c.GetString(authenticatedUserIDKey)
 	proxyPath := c.Param("proxyPath")
 
 	slog.Info("proxying request", "path", proxyPath, "user", userID, "dest", apiUrl.Host)

@@ -10,11 +10,14 @@ import (
 	"net/http/httptest"
 	"slices"
 	"testing"
+
+	"golang.org/x/crypto/bcrypt"
 )
 
 type memoryUserRepository struct {
 	users       map[string]auth.User
 	credentials *memoryCredentialRepository
+	sessions    *memorySessionRepository
 }
 
 func (r *memoryUserRepository) List(_ context.Context) ([]auth.User, error) {
@@ -66,6 +69,29 @@ func (r *memoryUserRepository) SetRoles(_ context.Context, id string, roles []st
 	}
 	u.Roles = roles
 	r.users[id] = u
+	return nil
+}
+func (r *memoryUserRepository) ResetPassword(_ context.Context, id, password, hash string) error {
+	if _, ok := r.users[id]; !ok {
+		return auth.ErrUserNotFound
+	}
+	record := r.credentials.records[id]
+	if bcrypt.CompareHashAndPassword([]byte(record.PasswordHash), []byte(password)) == nil {
+		return auth.ErrPasswordUnchanged
+	}
+	record.PasswordHash = hash
+	record.PasswordChangeRequired = true
+	r.credentials.records[id] = record
+	if r.sessions != nil {
+		r.sessions.mu.Lock()
+		defer r.sessions.mu.Unlock()
+		for key, session := range r.sessions.sessions {
+			if session.userID == id {
+				session.revoked = true
+				r.sessions.sessions[key] = session
+			}
+		}
+	}
 	return nil
 }
 func (r *memoryUserRepository) enabledAdministratorCount(exclude string) int {
@@ -261,5 +287,93 @@ func TestAdministratorCreatedUserMustChangeInitialPassword(t *testing.T) {
 	}
 	if response := call("GET", "/api/admin/users", "", cookie); response.Code != 200 {
 		t.Fatalf("existing session after change: %d %s", response.Code, response.Body.String())
+	}
+}
+
+func TestAdministratorPasswordReset(t *testing.T) {
+	t.Setenv("API_SHARED_SECRET", "test-secret")
+	credentialsRepo := &memoryCredentialRepository{records: map[string]auth.CredentialRecord{}}
+	sessionsRepo := newMemorySessionRepository()
+	usersRepo := &memoryUserRepository{users: map[string]auth.User{}, credentials: credentialsRepo, sessions: sessionsRepo}
+	users := auth.NewUsers(usersRepo)
+	credentials := auth.NewCredentials(credentialsRepo)
+	if err := users.Bootstrap(context.Background(), "admin", "admin-password-123"); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"admin", "technician"} {
+		if err := credentials.Create(context.Background(), id, "old-password-123"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	usersRepo.users["technician"] = auth.User{UserID: "technician", Roles: []string{auth.TechnicianRole}}
+	router := routers.Setup(credentials, auth.NewSessions(sessionsRepo), users)
+	call := func(method, path, body string, cookie *http.Cookie) *httptest.ResponseRecorder {
+		t.Helper()
+		req := httptest.NewRequest(method, path, bytes.NewBufferString(body))
+		req.Header.Set("Content-Type", "application/json")
+		if cookie != nil {
+			req.AddCookie(cookie)
+		}
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, req)
+		return response
+	}
+	login := func(id, password string) *httptest.ResponseRecorder {
+		return call("POST", "/api/login", `{"userId":"`+id+`","password":"`+password+`"}`, nil)
+	}
+	adminLogin := login("admin", "old-password-123")
+	technicianLogin := login("technician", "old-password-123")
+	if adminLogin.Code != 200 || technicianLogin.Code != 200 {
+		t.Fatalf("setup logins: admin %d, technician %d", adminLogin.Code, technicianLogin.Code)
+	}
+	adminCookie := adminLogin.Result().Cookies()[0]
+	technicianCookie := technicianLogin.Result().Cookies()[0]
+	resetPath := "/api/admin/users/technician/password"
+	resetBody := `{"password":"temporary-password-123"}`
+	for _, tc := range []struct {
+		name, path, body string
+		cookie           *http.Cookie
+		status           int
+	}{
+		{"anonymous", resetPath, resetBody, nil, 401},
+		{"non-administrator", resetPath, resetBody, technicianCookie, 403},
+		{"missing user", "/api/admin/users/missing/password", resetBody, adminCookie, 404},
+		{"same password", resetPath, `{"password":"old-password-123"}`, adminCookie, 400},
+		{"short password", resetPath, `{"password":"short"}`, adminCookie, 400},
+		{"self reset", "/api/admin/users/admin/password", resetBody, adminCookie, 400},
+	} {
+		response := call("PUT", tc.path, tc.body, tc.cookie)
+		if response.Code != tc.status {
+			t.Fatalf("%s: %d %s", tc.name, response.Code, response.Body.String())
+		}
+	}
+	if response := call("PUT", resetPath, resetBody, adminCookie); response.Code != 204 {
+		t.Fatalf("reset: %d %s", response.Code, response.Body.String())
+	}
+	if response := call("GET", "/api/session", "", technicianCookie); response.Code != 401 {
+		t.Fatalf("old session survived reset: %d", response.Code)
+	}
+	if response := call("GET", "/api/intake/samples", "", technicianCookie); response.Code != 401 {
+		t.Fatalf("old session accessed protected API: %d", response.Code)
+	}
+	if response := login("technician", "old-password-123"); response.Code != 401 {
+		t.Fatalf("old password survived reset: %d", response.Code)
+	}
+	temporaryLogin := login("technician", "temporary-password-123")
+	if temporaryLogin.Code != 200 || !bytes.Contains(temporaryLogin.Body.Bytes(), []byte(`"passwordChangeRequired":true`)) {
+		t.Fatalf("temporary login: %d %s", temporaryLogin.Code, temporaryLogin.Body.String())
+	}
+	temporaryCookie := temporaryLogin.Result().Cookies()[0]
+	if response := call("GET", "/api/intake/samples", "", temporaryCookie); response.Code != 403 {
+		t.Fatalf("temporary password accessed protected API: %d", response.Code)
+	}
+	if response := call("POST", "/api/change-password", `{"userId":"technician","oldPassword":"temporary-password-123","newPassword":"new-password-123"}`, temporaryCookie); response.Code != 204 {
+		t.Fatalf("change temporary password: %d %s", response.Code, response.Body.String())
+	}
+	if response := login("technician", "temporary-password-123"); response.Code != 401 {
+		t.Fatalf("temporary password reused: %d", response.Code)
+	}
+	if response := login("technician", "new-password-123"); response.Code != 200 || !bytes.Contains(response.Body.Bytes(), []byte(`"passwordChangeRequired":false`)) {
+		t.Fatalf("new password login: %d %s", response.Code, response.Body.String())
 	}
 }

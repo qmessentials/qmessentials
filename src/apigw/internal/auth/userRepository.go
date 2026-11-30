@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5/pgconn"
+	"golang.org/x/crypto/bcrypt"
 )
 
 type SQLUserRepository struct{ db *sql.DB }
@@ -167,6 +168,32 @@ func (r SQLUserRepository) SetRoles(ctx context.Context, id string, roles []stri
 		return err
 	}
 	if err := insertRoles(ctx, tx, id, roles); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (r SQLUserRepository) ResetPassword(ctx context.Context, id, password, hash string) error {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var currentHash string
+	err = tx.QueryRowContext(ctx, `select password_hash from users where user_id = $1 for update`, id).Scan(&currentHash)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrUserNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if bcrypt.CompareHashAndPassword([]byte(currentHash), []byte(password)) == nil {
+		return ErrPasswordUnchanged
+	}
+	if _, err := tx.ExecContext(ctx, `update users set password_hash = $2, password_change_required = true, updated_at = now() where user_id = $1`, id, hash); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `update sessions set revoked_at = now() where user_id = $1 and revoked_at is null`, id); err != nil {
 		return err
 	}
 	return tx.Commit()
