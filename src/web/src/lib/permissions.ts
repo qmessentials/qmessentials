@@ -1,0 +1,43 @@
+import type { QueryClient } from '@tanstack/react-query'
+import { redirect } from '@tanstack/react-router'
+import { sessionQueries } from './auth/queries.ts'
+
+export type Permission =
+  | 'manageUsers'
+  | 'viewProduct'
+  | 'viewSamples'
+  | 'submitTestResult'
+  | 'manageSubscriptions'
+
+export function hasPermission(
+  session: { roles: readonly string[] } | null | undefined,
+  permission: Permission,
+): boolean {
+  if (!session) return false
+
+  switch (permission) {
+    case 'manageUsers':
+      return session.roles.includes('Administrator')
+    case 'viewProduct':
+      return session.roles.includes('Technician') || session.roles.includes('Quality Manager')
+    case 'viewSamples':
+    case 'submitTestResult':
+      return session.roles.includes('Technician')
+    case 'manageSubscriptions':
+      // Subscription management has no assigned role yet.
+      return true
+  }
+}
+
+export async function requireSession(queryClient: QueryClient) {
+  const session = await queryClient.fetchQuery(sessionQueries.current())
+  if (!session) throw redirect({ to: '/login' })
+  return session
+}
+
+export async function requirePermission(queryClient: QueryClient, permission: Permission) {
+  const session = await requireSession(queryClient)
+  if (!hasPermission(session, permission)) {
+    throw new Error('You do not have permission to view this page.')
+  }
+}

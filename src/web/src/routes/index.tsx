@@ -1,34 +1,40 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { buttonVariants } from '@/components/ui/button'
-import { getSession } from '@/lib/api'
+import { sessionQueries } from '@/lib/auth/queries'
+import { hasPermission, requireSession } from '@/lib/permissions'
 
 export const Route = createFileRoute('/')({
+  beforeLoad: async ({ context }) => { await requireSession(context.queryClient) },
   component: Home,
 })
 
 function Home() {
-  const session = useQuery({ queryKey: ['session'], queryFn: getSession })
+  const session = useQuery(sessionQueries.current())
   const cards = [
-    {
+    ...(hasPermission(session.data, 'viewSamples') ? [{
       title: 'Testing',
       actions: [
         { label: 'Samples', path: '/testing/samples' },
       ],
-    },
-    {
+    }] : []),
+    ...(hasPermission(session.data, 'manageSubscriptions') ? [{
       title: 'Monitoring',
       actions: [
         { label: 'Subscriptions', path: '/monitoring/subscriptions' },
       ],
-    },
-    ...(session.data?.roles.includes('Administrator') ? [{
+    }] : []),
+    ...(hasPermission(session.data, 'manageUsers') ? [{
       title: 'Administration',
       actions: [
         { label: 'Users', path: '/users' },
       ],
     }] : []),
   ];
+
+  if (session.isPending) return <p className="p-8">Loading session…</p>
+  if (session.isError) return <p role="alert" className="p-8">Unable to check your session. Please try again.</p>
+  if (!session.data) return <p className="p-8"><Link to="/login">Sign in</Link> to continue.</p>
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">

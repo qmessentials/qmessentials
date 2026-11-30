@@ -1,16 +1,17 @@
 import React from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { getSession, logOut } from '../lib/api';
+import { logOut } from '../lib/api';
+import { sessionQueries } from '@/lib/auth/queries';
 
 const Navbar: React.FC = () => {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const session = useQuery({ queryKey: ['session'], queryFn: getSession });
+  const session = useQuery(sessionQueries.current());
   const logout = useMutation({
     mutationFn: logOut,
     onSuccess: async () => {
-      queryClient.setQueryData(['session'], null);
+      queryClient.setQueryData(sessionQueries.current().queryKey, null);
       await navigate({ to: '/login', replace: true });
     },
   });
@@ -39,6 +40,8 @@ const Navbar: React.FC = () => {
                 <button type="button" onClick={() => logout.mutate()} disabled={logout.isPending}
                   className="text-gray-900 dark:text-white">Sign out</button>
               </>
+            ) : session.isPending ? null : session.isError ? (
+              <span role="alert" className="text-gray-900 dark:text-white">Session unavailable</span>
             ) : <Link to="/login" className="text-gray-900 dark:text-white">Sign in</Link>}
           </div>
 

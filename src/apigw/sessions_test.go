@@ -136,7 +136,10 @@ func TestSessionHTTPAndProxy(t *testing.T) {
 	}))
 	defer backend.Close()
 	t.Setenv("CONFIG_URL", backend.URL)
-	router := routers.Setup(auth.NewCredentials(credentials), sessions, testUsers("alice"))
+	usersRepo := &memoryUserRepository{users: map[string]auth.User{
+		"alice": {UserID: "alice", Roles: []string{auth.QualityManagerRole}},
+	}}
+	router := routers.Setup(auth.NewCredentials(credentials), sessions, auth.NewUsers(usersRepo))
 
 	login := httptest.NewRequest(http.MethodPost, "/api/login", bytes.NewBufferString(`{"userId":"alice","password":"valid-password-123"}`))
 	login.Header.Set("Content-Type", "application/json")

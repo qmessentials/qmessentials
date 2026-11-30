@@ -70,6 +70,6 @@ func Setup(credentials auth.Credentials, sessions auth.Sessions, users auth.User
 	api := r.Group("/api")
 	registerAuthRoutes(api, credentials, sessions, users)
 	registerAdminRoutes(api.Group("/admin"), sessions, users)
-	registerProxyRoutes(api, sessions, apiSharedSecret, intakeUrl, configUrl, subscriptionUrl)
+	registerProxyRoutes(api, sessions, users, apiSharedSecret, intakeUrl, configUrl, subscriptionUrl)
 	return r
 }

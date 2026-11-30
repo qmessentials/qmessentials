@@ -1,39 +1,107 @@
 package routers
 
 import (
-	"github.com/qmessentials/qmessentials/apigw/internal/auth"
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
 	"path"
+	"slices"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/qmessentials/qmessentials/apigw/internal/auth"
 )
 
-func registerProxyRoutes(r *gin.RouterGroup, sessions auth.Sessions, apiSharedSecret string, intakeUrl, configUrl, subscriptionUrl *url.URL) {
-	r.Any("/intake/*proxyPath", func(c *gin.Context) {
-		proxyRequest(c, sessions, apiSharedSecret, intakeUrl)
+func registerProxyRoutes(r *gin.RouterGroup, sessions auth.Sessions, users auth.Users, apiSharedSecret string, intakeUrl, configUrl, subscriptionUrl *url.URL) {
+	r.Any("/intake/*proxyPath", authorizeProxy(sessions, users, "intake"), func(c *gin.Context) {
+		proxyRequest(c, apiSharedSecret, intakeUrl)
 	})
-	r.Any("/config/*proxyPath", func(c *gin.Context) {
-		proxyRequest(c, sessions, apiSharedSecret, configUrl)
+	r.Any("/config/*proxyPath", authorizeProxy(sessions, users, "config"), func(c *gin.Context) {
+		proxyRequest(c, apiSharedSecret, configUrl)
 	})
-	r.Any("/subscription/*proxyPath", func(c *gin.Context) {
-		proxyRequest(c, sessions, apiSharedSecret, subscriptionUrl)
+	r.Any("/subscription/*proxyPath", authorizeProxy(sessions, users, "subscription"), func(c *gin.Context) {
+		proxyRequest(c, apiSharedSecret, subscriptionUrl)
 	})
 }
 
-func proxyRequest(c *gin.Context, sessions auth.Sessions, apiSharedSecret string, apiUrl *url.URL) {
-	token, err := sessionToken(c)
-	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized"})
-		return
+func authorizeProxy(sessions auth.Sessions, users auth.Users, service string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		token, err := sessionToken(c)
+		if err != nil {
+			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized"})
+			return
+		}
+		userID, err := sessions.Validate(c.Request.Context(), token)
+		if err != nil {
+			sessionError(c, err)
+			c.Abort()
+			return
+		}
+		user, err := users.Get(c.Request.Context(), userID)
+		if errors.Is(err, auth.ErrUserNotFound) {
+			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized"})
+			return
+		}
+		if err != nil {
+			slog.Error("Failed to load user roles", "error", err)
+			c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "Internal Server Error"})
+			return
+		}
+		if user.Disabled {
+			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized"})
+			return
+		}
+		if !hasPermission(user.Roles, c.Request.Method, service, c.Param("proxyPath")) {
+			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "Forbidden"})
+			return
+		}
+		c.Set("userID", userID)
+		c.Next()
 	}
-	userID, err := sessions.Validate(c.Request.Context(), token)
-	if err != nil {
-		sessionError(c, err)
-		return
+}
+
+// hasPermission covers only the browser-facing routes currently exposed by the
+// services. New routes must be classified before the gateway forwards them.
+func hasPermission(roles []string, method, service, route string) bool {
+	if path.Clean(route) != route {
+		return false
 	}
+	parts := strings.Split(strings.TrimPrefix(route, "/"), "/")
+	validID := func(id string) bool { return id != "" && id != "." && id != ".." }
+	hasRole := func(role string) bool { return slices.Contains(roles, role) }
+
+	switch service {
+	case "config":
+		if method == http.MethodGet && len(parts) == 2 && parts[0] == "products" && validID(parts[1]) {
+			return hasRole(auth.TechnicianRole) || hasRole(auth.QualityManagerRole)
+		}
+	case "intake":
+		if method == http.MethodGet && len(parts) == 1 && parts[0] == "samples" {
+			return hasRole(auth.TechnicianRole)
+		}
+		if method == http.MethodGet && len(parts) == 2 && parts[0] == "samples" && validID(parts[1]) {
+			return hasRole(auth.TechnicianRole)
+		}
+		if method == http.MethodPost && len(parts) == 1 && parts[0] == "test-results" {
+			return hasRole(auth.TechnicianRole)
+		}
+	case "subscription":
+		// Subscription management has no role assignment yet; retain its
+		// existing authenticated-user behavior for these known routes.
+		if len(parts) == 1 && parts[0] == "subscriptions" {
+			return method == http.MethodGet || method == http.MethodPost
+		}
+		if len(parts) == 2 && parts[0] == "subscriptions" && validID(parts[1]) && parts[1] != "active" {
+			return method == http.MethodGet || method == http.MethodPut || method == http.MethodDelete
+		}
+	}
+	return false
+}
+
+func proxyRequest(c *gin.Context, apiSharedSecret string, apiUrl *url.URL) {
+	userID := c.GetString("userID")
 	proxyPath := c.Param("proxyPath")
 
 	slog.Info("proxying request", "path", proxyPath, "user", userID, "dest", apiUrl.Host)
