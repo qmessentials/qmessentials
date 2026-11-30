@@ -1,4 +1,4 @@
-export type Session = { userId: string; roles: string[] }
+export type Session = { userId: string; roles: string[]; passwordChangeRequired: boolean }
 
 async function getSession(): Promise<Session | null> {
   const apiUrl = new URL(import.meta.env.VITE_API_URL)

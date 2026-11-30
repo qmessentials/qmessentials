@@ -53,6 +53,10 @@ func authorizeProxy(sessions auth.Sessions, users auth.Users, service string) gi
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized"})
 			return
 		}
+		if user.PasswordChangeRequired {
+			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "Password change required"})
+			return
+		}
 		if !hasPermission(user.Roles, c.Request.Method, service, c.Param("proxyPath")) {
 			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "Forbidden"})
 			return

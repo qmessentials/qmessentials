@@ -10,10 +10,10 @@ export type Permission =
   | 'manageSubscriptions'
 
 export function hasPermission(
-  session: { roles: readonly string[] } | null | undefined,
+  session: { roles: readonly string[]; passwordChangeRequired?: boolean } | null | undefined,
   permission: Permission,
 ): boolean {
-  if (!session) return false
+  if (!session || session.passwordChangeRequired) return false
 
   switch (permission) {
     case 'manageUsers':
@@ -32,6 +32,7 @@ export function hasPermission(
 export async function requireSession(queryClient: QueryClient) {
   const session = await queryClient.fetchQuery(sessionQueries.current())
   if (!session) throw redirect({ to: '/login' })
+  if (session.passwordChangeRequired) throw redirect({ to: '/change-password' })
   return session
 }
 

@@ -18,9 +18,10 @@ var (
 )
 
 type User struct {
-	UserID   string   `json:"userId"`
-	Disabled bool     `json:"disabled"`
-	Roles    []string `json:"roles"`
+	UserID                 string   `json:"userId"`
+	Disabled               bool     `json:"disabled"`
+	Roles                  []string `json:"roles"`
+	PasswordChangeRequired bool     `json:"passwordChangeRequired"`
 }
 
 type UserRepository interface {
@@ -116,5 +117,5 @@ func (s Users) IsAdministrator(ctx context.Context, id string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	return !u.Disabled && slices.Contains(u.Roles, AdministratorRole), nil
+	return !u.Disabled && !u.PasswordChangeRequired && slices.Contains(u.Roles, AdministratorRole), nil
 }

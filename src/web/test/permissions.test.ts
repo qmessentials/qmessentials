@@ -45,3 +45,10 @@ test('session guard redirects a signed-out user to login', async () => {
   const client = { fetchQuery: () => Promise.resolve(null) } as unknown as QueryClient
   await assert.rejects(requireSession(client), error => isRedirect(error))
 })
+
+test('initial-password session cannot use protected features', async () => {
+  const session = { userId: 'newuser', roles: ['Administrator', 'Technician'], passwordChangeRequired: true }
+  for (const { permission } of cases) assert.equal(hasPermission(session, permission), false, permission)
+  const client = { fetchQuery: () => Promise.resolve(session) } as unknown as QueryClient
+  await assert.rejects(requireSession(client), error => isRedirect(error) && error.options.to === '/change-password')
+})

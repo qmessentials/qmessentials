@@ -40,7 +40,7 @@ function UsersPage() {
       <h2 className="text-2xl font-semibold">Create user</h2>
       <div className="flex flex-wrap gap-4">
         <label>User ID <input className="block border rounded p-2 text-gray-900" required minLength={3} maxLength={64} value={userId} onChange={event => setUserId(event.target.value)} /></label>
-        <label>Initial password <input className="block border rounded p-2 text-gray-900" type="text" required minLength={12} maxLength={72} value={password} onChange={event => setPassword(event.target.value)} /></label>
+        <label>One-time initial password <input className="block border rounded p-2 text-gray-900" type="text" required minLength={12} maxLength={72} value={password} onChange={event => setPassword(event.target.value)} /></label>
       </div>
       <fieldset><legend>Roles</legend><div className="flex flex-wrap gap-4">{roles.map(role => <label key={role}><input type="checkbox" checked={selectedRoles.includes(role)} onChange={event => setSelectedRoles(event.target.checked ? [...selectedRoles, role] : selectedRoles.filter(value => value !== role))} /> {role}</label>)}</div></fieldset>
       <button className="bg-blue-600 text-white px-4 py-2 rounded" disabled={create.isPending}>Create user</button>

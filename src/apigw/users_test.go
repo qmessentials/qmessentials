@@ -12,7 +12,10 @@ import (
 	"testing"
 )
 
-type memoryUserRepository struct{ users map[string]auth.User }
+type memoryUserRepository struct {
+	users       map[string]auth.User
+	credentials *memoryCredentialRepository
+}
 
 func (r *memoryUserRepository) List(_ context.Context) ([]auth.User, error) {
 	list := []auth.User{}
@@ -26,13 +29,19 @@ func (r *memoryUserRepository) Get(_ context.Context, id string) (auth.User, err
 	if !ok {
 		return auth.User{}, auth.ErrUserNotFound
 	}
+	if r.credentials != nil {
+		u.PasswordChangeRequired = r.credentials.records[id].PasswordChangeRequired
+	}
 	return u, nil
 }
-func (r *memoryUserRepository) Create(_ context.Context, id, _ string, roles []string) error {
+func (r *memoryUserRepository) Create(_ context.Context, id, hash string, roles []string) error {
 	if _, exists := r.users[id]; exists {
 		return auth.ErrUserExists
 	}
-	r.users[id] = auth.User{UserID: id, Roles: roles}
+	r.users[id] = auth.User{UserID: id, Roles: roles, PasswordChangeRequired: true}
+	if r.credentials != nil {
+		r.credentials.records[id] = auth.CredentialRecord{UserID: id, PasswordHash: hash, PasswordChangeRequired: true}
+	}
 	return nil
 }
 func (r *memoryUserRepository) SetDisabled(_ context.Context, id string, disabled bool) error {
@@ -188,5 +197,69 @@ func TestUserManagementHTTP(t *testing.T) {
 	}
 	if err := users.SetDisabled(context.Background(), "missing", true); !errors.Is(err, auth.ErrUserNotFound) {
 		t.Fatal(err)
+	}
+}
+
+func TestAdministratorCreatedUserMustChangeInitialPassword(t *testing.T) {
+	t.Setenv("API_SHARED_SECRET", "test-secret")
+	credentialsRepo := &memoryCredentialRepository{records: map[string]auth.CredentialRecord{}}
+	usersRepo := &memoryUserRepository{users: map[string]auth.User{}, credentials: credentialsRepo}
+	users := auth.NewUsers(usersRepo)
+	credentials := auth.NewCredentials(credentialsRepo)
+	if err := users.Bootstrap(context.Background(), "admin", "admin-password-123"); err != nil {
+		t.Fatal(err)
+	}
+	if err := credentials.Create(context.Background(), "admin", "admin-password-123"); err != nil {
+		t.Fatal(err)
+	}
+	router := routers.Setup(credentials, auth.NewSessions(newMemorySessionRepository()), users)
+	call := func(method, path, body string, cookie *http.Cookie) *httptest.ResponseRecorder {
+		t.Helper()
+		req := httptest.NewRequest(method, path, bytes.NewBufferString(body))
+		req.Header.Set("Content-Type", "application/json")
+		if cookie != nil {
+			req.AddCookie(cookie)
+		}
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, req)
+		return response
+	}
+	adminLogin := call("POST", "/api/login", `{"userId":"admin","password":"admin-password-123"}`, nil)
+	if adminLogin.Code != 200 {
+		t.Fatalf("admin login: %d %s", adminLogin.Code, adminLogin.Body.String())
+	}
+	adminCookie := adminLogin.Result().Cookies()[0]
+	created := call("POST", "/api/admin/users", `{"userId":"newuser","password":"initial-password-123","roles":["Administrator","Technician"]}`, adminCookie)
+	if created.Code != 201 {
+		t.Fatalf("create: %d %s", created.Code, created.Body.String())
+	}
+	login := call("POST", "/api/login", `{"userId":"newuser","password":"initial-password-123"}`, nil)
+	if login.Code != 200 || !bytes.Contains(login.Body.Bytes(), []byte(`"passwordChangeRequired":true`)) {
+		t.Fatalf("initial login: %d %s", login.Code, login.Body.String())
+	}
+	cookie := login.Result().Cookies()[0]
+	for _, path := range []string{"/api/admin/users", "/api/intake/samples", "/api/subscription/subscriptions"} {
+		response := call("GET", path, "", cookie)
+		if response.Code != 403 {
+			t.Fatalf("initial password accessed %s: %d %s", path, response.Code, response.Body.String())
+		}
+	}
+	session := call("GET", "/api/session", "", cookie)
+	if session.Code != 200 || !bytes.Contains(session.Body.Bytes(), []byte(`"passwordChangeRequired":true`)) {
+		t.Fatalf("session: %d %s", session.Code, session.Body.String())
+	}
+	changed := call("POST", "/api/change-password", `{"userId":"newuser","oldPassword":"initial-password-123","newPassword":"replacement-password-123"}`, cookie)
+	if changed.Code != 204 {
+		t.Fatalf("change: %d %s", changed.Code, changed.Body.String())
+	}
+	if response := call("POST", "/api/login", `{"userId":"newuser","password":"initial-password-123"}`, nil); response.Code != 401 {
+		t.Fatalf("initial password reused: %d", response.Code)
+	}
+	login = call("POST", "/api/login", `{"userId":"newuser","password":"replacement-password-123"}`, nil)
+	if login.Code != 200 || !bytes.Contains(login.Body.Bytes(), []byte(`"passwordChangeRequired":false`)) {
+		t.Fatalf("new password login: %d %s", login.Code, login.Body.String())
+	}
+	if response := call("GET", "/api/admin/users", "", cookie); response.Code != 200 {
+		t.Fatalf("existing session after change: %d %s", response.Code, response.Body.String())
 	}
 }

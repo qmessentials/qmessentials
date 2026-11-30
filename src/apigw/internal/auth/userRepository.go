@@ -38,9 +38,9 @@ func (r SQLUserRepository) List(ctx context.Context) ([]User, error) {
 func (r SQLUserRepository) Get(ctx context.Context, id string) (User, error) {
 	var u User
 	var roles string
-	err := r.db.QueryRowContext(ctx, `select u.user_id, u.disabled, coalesce(string_agg(ur.role, ',' order by ur.role), '')
+	err := r.db.QueryRowContext(ctx, `select u.user_id, u.disabled, u.password_change_required, coalesce(string_agg(ur.role, ',' order by ur.role), '')
 		from users u left join user_roles ur on ur.user_id = u.user_id where u.user_id = $1 group by u.user_id`, id).
-		Scan(&u.UserID, &u.Disabled, &roles)
+		Scan(&u.UserID, &u.Disabled, &u.PasswordChangeRequired, &roles)
 	if errors.Is(err, sql.ErrNoRows) {
 		return User{}, ErrUserNotFound
 	}
@@ -70,7 +70,7 @@ func (r SQLUserRepository) Create(ctx context.Context, id, hash string, roles []
 		return err
 	}
 	defer tx.Rollback()
-	_, err = tx.ExecContext(ctx, `insert into users (user_id, password_hash) values ($1, $2)`, id, hash)
+	_, err = tx.ExecContext(ctx, `insert into users (user_id, password_hash, password_change_required) values ($1, $2, true)`, id, hash)
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 		return ErrUserExists
