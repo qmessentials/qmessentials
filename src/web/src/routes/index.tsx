@@ -1,11 +1,14 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
+import { useQuery } from '@tanstack/react-query'
 import { buttonVariants } from '@/components/ui/button'
+import { getSession } from '@/lib/api'
 
 export const Route = createFileRoute('/')({
   component: Home,
 })
 
 function Home() {
+  const session = useQuery({ queryKey: ['session'], queryFn: getSession })
   const cards = [
     {
       title: 'Testing',
@@ -19,6 +22,12 @@ function Home() {
         { label: 'Subscriptions', path: '/monitoring/subscriptions' },
       ],
     },
+    ...(session.data?.roles.includes('Administrator') ? [{
+      title: 'Administration',
+      actions: [
+        { label: 'Users', path: '/users' },
+      ],
+    }] : []),
   ];
 
   return (

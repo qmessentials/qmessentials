@@ -36,7 +36,6 @@ const Navbar: React.FC = () => {
             {session.data ? (
               <>
                 <span className="text-gray-900 dark:text-white">{session.data.userId}</span>
-                {session.data.roles?.includes('Administrator') && <Link to="/users" className="text-gray-900 dark:text-white">Users</Link>}
                 <button type="button" onClick={() => logout.mutate()} disabled={logout.isPending}
                   className="text-gray-900 dark:text-white">Sign out</button>
               </>
