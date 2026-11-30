@@ -30,6 +30,7 @@ type UserRepository interface {
 	Create(context.Context, string, string, []string) error
 	SetDisabled(context.Context, string, bool) error
 	SetRoles(context.Context, string, []string) error
+	ResetPassword(context.Context, string, string, string) error
 	Bootstrap(context.Context, string, string) error
 }
 
@@ -98,6 +99,18 @@ func (s Users) SetDisabled(ctx context.Context, id string, disabled bool) error 
 		return err
 	}
 	return s.repository.SetDisabled(ctx, id, disabled)
+}
+
+func (s Users) ResetPassword(ctx context.Context, id, password string) error {
+	id, err := canonicalUserID(id)
+	if err != nil {
+		return err
+	}
+	hash, err := hashPassword(password)
+	if err != nil {
+		return err
+	}
+	return s.repository.ResetPassword(ctx, id, password, hash)
 }
 
 func (s Users) Bootstrap(ctx context.Context, id, password string) error {

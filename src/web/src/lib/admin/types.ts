@@ -21,3 +21,8 @@ export type SetUserDisabledInput = {
   userId: string
   disabled: boolean
 }
+
+export type ResetUserPasswordInput = {
+  userId: string
+  password: string
+}

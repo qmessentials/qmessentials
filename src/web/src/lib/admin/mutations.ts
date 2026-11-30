@@ -1,5 +1,5 @@
 import { apiUrl } from '../api.ts'
-import type { CreateUserInput, SetUserDisabledInput, SetUserRolesInput } from './types.ts'
+import type { CreateUserInput, ResetUserPasswordInput, SetUserDisabledInput, SetUserRolesInput } from './types.ts'
 
 async function adminRequest(path: string, method: string, body: object): Promise<void> {
   const response = await fetch(`${apiUrl}/admin${path}`, {
@@ -26,8 +26,13 @@ async function setUserDisabled(input: SetUserDisabledInput): Promise<void> {
   await adminRequest(`/users/${encodeURIComponent(input.userId)}/disabled`, 'PUT', { disabled: input.disabled })
 }
 
+async function resetUserPassword(input: ResetUserPasswordInput): Promise<void> {
+  await adminRequest(`/users/${encodeURIComponent(input.userId)}/password`, 'PUT', { password: input.password })
+}
+
 export const adminUserMutations = {
   create: () => ({ mutationFn: createUser }),
   setRoles: () => ({ mutationFn: setUserRoles }),
   setDisabled: () => ({ mutationFn: setUserDisabled }),
+  resetPassword: () => ({ mutationFn: resetUserPassword }),
 }
