@@ -1,17 +1,20 @@
-import { createFileRoute, Link } from '@tanstack/react-router'
+import { createFileRoute } from '@tanstack/react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
-import { getSession } from '@/lib/api'
+import { requirePermission } from '@/lib/permissions'
+import { sessionQueries } from '@/lib/auth/queries'
 import { adminUserKeys, adminUserQueries } from '@/lib/admin/queries.ts'
 import { adminUserMutations } from '@/lib/admin/mutations.ts'
 import { roles, type User } from '@/lib/admin/types.ts'
 
-export const Route = createFileRoute('/users')({ component: UsersPage })
+export const Route = createFileRoute('/users')({
+  beforeLoad: ({ context }) => requirePermission(context.queryClient, 'manageUsers'),
+  component: UsersPage,
+})
 
 function UsersPage() {
   const client = useQueryClient()
-  const session = useQuery({ queryKey: ['session'], queryFn: getSession })
-  const users = useQuery({ ...adminUserQueries.all(), enabled: session.data?.roles?.includes('Administrator') })
+  const users = useQuery(adminUserQueries.all())
   const [userId, setUserId] = useState('')
   const [password, setPassword] = useState('')
   const [selectedRoles, setSelectedRoles] = useState<string[]>([])
@@ -21,19 +24,16 @@ function UsersPage() {
   })
   const updateRoles = useMutation({
     ...adminUserMutations.setRoles(),
-    onSuccess: () => { client.invalidateQueries({queryKey: adminUserKeys.all}); client.invalidateQueries({queryKey: ['session']}) },
+    onSuccess: () => { client.invalidateQueries({queryKey: adminUserKeys.all}); client.invalidateQueries({queryKey: sessionQueries.current().queryKey}) },
   })
   const updateDisabled = useMutation({
     ...adminUserMutations.setDisabled(),
-    onSuccess: () => { client.invalidateQueries({queryKey: adminUserKeys.all}); client.invalidateQueries({queryKey: ['session']}) },
+    onSuccess: () => { client.invalidateQueries({queryKey: adminUserKeys.all}); client.invalidateQueries({queryKey: sessionQueries.current().queryKey}) },
   })
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     create.mutate({userId, password, roles: selectedRoles})
   }
-  if (session.isLoading) return <div className="max-w-5xl mx-auto p-8">Loading…</div>
-  if (!session.data) return <div className="max-w-5xl mx-auto p-8"><Link to="/login">Sign in</Link> to manage users.</div>
-  if (!session.data.roles?.includes('Administrator')) return <div className="max-w-5xl mx-auto p-8">Administrator role required.</div>
   return <div className="max-w-5xl mx-auto px-4 py-12 space-y-8 text-gray-900 dark:text-white">
     <h1 className="text-4xl font-bold">Users</h1>
     <form onSubmit={submit} className="bg-white dark:bg-gray-800 rounded-xl border p-6 space-y-4">

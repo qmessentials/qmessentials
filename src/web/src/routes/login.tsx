@@ -2,6 +2,7 @@ import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import {useMutation, useQueryClient} from "@tanstack/react-query";
 import {useState, type FormEvent} from "react";
 import {logIn} from "../lib/api.ts";
+import { sessionQueries } from '@/lib/auth/queries'
 
 export const Route = createFileRoute('/login')({
   component: Login,
@@ -15,7 +16,7 @@ function Login() {
     const loginMutation = useMutation({
         mutationFn: logIn,
         onSuccess: async () => {
-            await queryClient.invalidateQueries({queryKey: ['session']})
+            await queryClient.invalidateQueries({queryKey: sessionQueries.current().queryKey})
             await navigate({to: '/', replace: true})
         }
     })
