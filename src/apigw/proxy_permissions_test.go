@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/qmessentials/qmessentials/apigw/internal/auth"
+	"github.com/qmessentials/qmessentials/apigw/internal/models"
 	"github.com/qmessentials/qmessentials/apigw/routers"
 )
 
@@ -26,7 +27,7 @@ func TestProxyPermissions(t *testing.T) {
 		t.Setenv(name, backend.URL)
 	}
 
-	usersRepo := &memoryUserRepository{users: map[string]auth.User{
+	usersRepo := &memoryUserRepository{users: map[string]models.User{
 		"admin":      {UserID: "admin", Roles: []string{auth.AdministratorRole}},
 		"manager":    {UserID: "manager", Roles: []string{auth.QualityManagerRole}},
 		"technician": {UserID: "technician", Roles: []string{auth.TechnicianRole}},
@@ -105,7 +106,7 @@ func TestProxyPermissions(t *testing.T) {
 	}
 
 	// Roles are read on each decision, so changes affect an existing session.
-	usersRepo.users["technician"] = auth.User{UserID: "technician", Roles: []string{auth.QualityManagerRole}}
+	usersRepo.users["technician"] = models.User{UserID: "technician", Roles: []string{auth.QualityManagerRole}}
 	for _, test := range []struct {
 		route string
 		want  int

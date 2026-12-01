@@ -21,7 +21,7 @@ func registerAuthRoutes(r *gin.RouterGroup, credentials auth.Credentials, sessio
 			c.JSON(http.StatusBadRequest, gin.H{"error": "User ID and password are required"})
 			return
 		}
-		userID, err := credentials.Authenticate(c.Request.Context(), request.UserID, request.Password)
+		userID, token, expires, passwordChangeRequired, err := credentials.SignIn(c.Request.Context(), request.UserID, request.Password)
 		if err != nil {
 			if errors.Is(err, auth.ErrInvalidCredentials) {
 				c.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid user ID or password"})
@@ -31,19 +31,8 @@ func registerAuthRoutes(r *gin.RouterGroup, credentials auth.Credentials, sessio
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "Internal Server Error"})
 			return
 		}
-		u, err := users.Get(c.Request.Context(), userID)
-		if err != nil {
-			userError(c, err)
-			return
-		}
-		token, expires, err := sessions.Create(c.Request.Context(), userID)
-		if err != nil {
-			slog.Error("Failed to create session", "error", err)
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Internal Server Error"})
-			return
-		}
 		setSessionCookie(c, token, expires)
-		c.JSON(http.StatusOK, gin.H{"userId": userID, "expiresAt": expires, "passwordChangeRequired": u.PasswordChangeRequired})
+		c.JSON(http.StatusOK, gin.H{"userId": userID, "expiresAt": expires, "passwordChangeRequired": passwordChangeRequired})
 	})
 	r.POST("/session/renew", func(c *gin.Context) {
 		token, err := sessionToken(c)
