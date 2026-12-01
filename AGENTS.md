@@ -32,6 +32,10 @@ that a capability exists merely because documentation describes it.
   with good-enough acceptance criteria. Create stories as work approaches rather
   than planning the whole feature in detail. During planning sessions, revise
   the roadmap when the intended capability or sequence changes.
+- When creating a `STORY` work item, put its acceptance criteria in the
+  `acceptanceCriteria` user-defined field, not in the description. Use the
+  description for scope, context, and dependencies. If creation does not accept
+  custom fields, set `acceptanceCriteria` with a follow-up update.
 - Keep work-app story status and acceptance criteria aligned with verified work.
   Update a roadmap's implementation status when the underlying capability
   materially changes. Keep implementation details in stories and code, not in

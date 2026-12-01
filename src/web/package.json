@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "eslint .",
+    "test": "node --experimental-strip-types --test test/permissions.test.ts test/session-ui.test.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

@@ -9,7 +9,9 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as UsersRouteImport } from './routes/users'
 import { Route as LoginRouteImport } from './routes/login'
+import { Route as ChangePasswordRouteImport } from './routes/change-password'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as TestingSamplesRouteImport } from './routes/testing/samples'
 import { Route as MonitoringSubscriptionsRouteImport } from './routes/monitoring/subscriptions'
@@ -19,9 +21,19 @@ import { Route as MonitoringSubscriptionsNewRouteImport } from './routes/monitor
 import { Route as TestingSamplesSerialNumberEditRouteImport } from './routes/testing/samples.$serialNumber.edit'
 import { Route as MonitoringSubscriptionsSubscriptionIdEditRouteImport } from './routes/monitoring/subscriptions.$subscriptionId.edit'
 
+const UsersRoute = UsersRouteImport.update({
+  id: '/users',
+  path: '/users',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ChangePasswordRoute = ChangePasswordRouteImport.update({
+  id: '/change-password',
+  path: '/change-password',
   getParentRoute: () => rootRouteImport,
 } as any)
 const IndexRoute = IndexRouteImport.update({
@@ -71,7 +83,9 @@ const MonitoringSubscriptionsSubscriptionIdEditRoute =
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/change-password': typeof ChangePasswordRoute
   '/login': typeof LoginRoute
+  '/users': typeof UsersRoute
   '/monitoring/subscriptions': typeof MonitoringSubscriptionsRouteWithChildren
   '/testing/samples': typeof TestingSamplesRouteWithChildren
   '/monitoring/subscriptions/new': typeof MonitoringSubscriptionsNewRoute
@@ -82,7 +96,9 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/change-password': typeof ChangePasswordRoute
   '/login': typeof LoginRoute
+  '/users': typeof UsersRoute
   '/monitoring/subscriptions/new': typeof MonitoringSubscriptionsNewRoute
   '/monitoring/subscriptions': typeof MonitoringSubscriptionsIndexRoute
   '/testing/samples': typeof TestingSamplesIndexRoute
@@ -92,7 +108,9 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/change-password': typeof ChangePasswordRoute
   '/login': typeof LoginRoute
+  '/users': typeof UsersRoute
   '/monitoring/subscriptions': typeof MonitoringSubscriptionsRouteWithChildren
   '/testing/samples': typeof TestingSamplesRouteWithChildren
   '/monitoring/subscriptions/new': typeof MonitoringSubscriptionsNewRoute
@@ -105,7 +123,9 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/change-password'
     | '/login'
+    | '/users'
     | '/monitoring/subscriptions'
     | '/testing/samples'
     | '/monitoring/subscriptions/new'
@@ -116,7 +136,9 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/change-password'
     | '/login'
+    | '/users'
     | '/monitoring/subscriptions/new'
     | '/monitoring/subscriptions'
     | '/testing/samples'
@@ -125,7 +147,9 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/change-password'
     | '/login'
+    | '/users'
     | '/monitoring/subscriptions'
     | '/testing/samples'
     | '/monitoring/subscriptions/new'
@@ -137,18 +161,34 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  ChangePasswordRoute: typeof ChangePasswordRoute
   LoginRoute: typeof LoginRoute
+  UsersRoute: typeof UsersRoute
   MonitoringSubscriptionsRoute: typeof MonitoringSubscriptionsRouteWithChildren
   TestingSamplesRoute: typeof TestingSamplesRouteWithChildren
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/users': {
+      id: '/users'
+      path: '/users'
+      fullPath: '/users'
+      preLoaderRoute: typeof UsersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/login': {
       id: '/login'
       path: '/login'
       fullPath: '/login'
       preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/change-password': {
+      id: '/change-password'
+      path: '/change-password'
+      fullPath: '/change-password'
+      preLoaderRoute: typeof ChangePasswordRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/': {
@@ -245,7 +285,9 @@ const TestingSamplesRouteWithChildren = TestingSamplesRoute._addFileChildren(
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  ChangePasswordRoute: ChangePasswordRoute,
   LoginRoute: LoginRoute,
+  UsersRoute: UsersRoute,
   MonitoringSubscriptionsRoute: MonitoringSubscriptionsRouteWithChildren,
   TestingSamplesRoute: TestingSamplesRouteWithChildren,
 }
