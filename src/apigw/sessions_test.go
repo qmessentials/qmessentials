@@ -5,6 +5,8 @@ import (
 	"context"
 	"errors"
 	"github.com/qmessentials/qmessentials/apigw/internal/auth"
+	"github.com/qmessentials/qmessentials/apigw/internal/models"
+	"github.com/qmessentials/qmessentials/apigw/internal/repository"
 	"github.com/qmessentials/qmessentials/apigw/routers"
 	"net/http"
 	"net/http/httptest"
@@ -18,57 +20,97 @@ type memorySession struct {
 	expires time.Time
 	revoked bool
 }
-
 type memorySessionRepository struct {
-	mu       sync.Mutex
-	sessions map[string]memorySession
-	disabled map[string]bool
+	mu           sync.Mutex
+	sessions     map[string]memorySession
+	disabled     map[string]bool
+	updateErr    error
+	beforeUpdate func()
 }
 
 func newMemorySessionRepository() *memorySessionRepository {
 	return &memorySessionRepository{sessions: make(map[string]memorySession), disabled: make(map[string]bool)}
 }
-
-func (r *memorySessionRepository) Create(_ context.Context, hash []byte, userID string, expires time.Time) error {
+func (r *memorySessionRepository) Users() repository.UserRepository {
+	return &memoryCredentialRepository{records: map[string]models.User{}}
+}
+func (r *memorySessionRepository) Sessions() repository.SessionRepository { return r }
+func (r *memorySessionRepository) InTx(ctx context.Context, fn func(repository.Tx) error) error {
+	return fn(r)
+}
+func (r *memorySessionRepository) Lock(context.Context, repository.LockScope) error { return nil }
+func (r *memorySessionRepository) Create(_ context.Context, s models.Session) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.sessions[string(hash)] = memorySession{userID: userID, expires: expires}
+	r.sessions[string(s.TokenHash)] = memorySession{userID: s.UserID, expires: s.ExpiresAt}
 	return nil
 }
-
-func (r *memorySessionRepository) Get(_ context.Context, hash []byte, now time.Time) (string, error) {
+func (r *memorySessionRepository) matches(key string, s memorySession, c repository.SessionCriteria) bool {
+	if c.TokenHash != nil && key != string(c.TokenHash) {
+		return false
+	}
+	if c.UserID != "" && s.userID != c.UserID {
+		return false
+	}
+	if c.ActiveAt != nil && (s.revoked || !s.expires.After(*c.ActiveAt)) {
+		return false
+	}
+	if c.Unrevoked && s.revoked {
+		return false
+	}
+	if c.UserEnabled && r.disabled[s.userID] {
+		return false
+	}
+	return true
+}
+func (r *memorySessionRepository) Get(_ context.Context, c repository.SessionCriteria) (models.Session, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	session, ok := r.sessions[string(hash)]
-	if !ok || session.revoked || !session.expires.After(now) || r.disabled[session.userID] {
-		return "", auth.ErrInvalidSession
+	for key, session := range r.sessions {
+		if r.matches(key, session, c) {
+			return models.Session{TokenHash: []byte(key), UserID: session.userID, ExpiresAt: session.expires}, nil
+		}
 	}
-	return session.userID, nil
+	return models.Session{}, auth.ErrInvalidSession
 }
 
-func (r *memorySessionRepository) Renew(_ context.Context, oldHash, newHash []byte, now, expires time.Time) (string, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	session, ok := r.sessions[string(oldHash)]
-	if !ok || session.revoked || !session.expires.After(now) || r.disabled[session.userID] {
-		return "", auth.ErrInvalidSession
+func (r *memorySessionRepository) update(c repository.SessionCriteria, p repository.SessionUpdate) int64 {
+	var count int64
+	keys := []string{}
+	for key, session := range r.sessions {
+		if r.matches(key, session, c) {
+			keys = append(keys, key)
+		}
 	}
-	delete(r.sessions, string(oldHash))
-	session.expires = expires
-	r.sessions[string(newHash)] = session
-	return session.userID, nil
+	for _, key := range keys {
+		session := r.sessions[key]
+		delete(r.sessions, key)
+		if p.ExpiresAt != nil {
+			session.expires = *p.ExpiresAt
+		}
+		if p.RevokedAt != nil {
+			session.revoked = true
+		}
+		if p.TokenHash != nil {
+			key = string(p.TokenHash)
+		}
+		r.sessions[key] = session
+		count++
+	}
+	return count
 }
-
-func (r *memorySessionRepository) Revoke(_ context.Context, hash []byte, now time.Time) error {
+func (r *memorySessionRepository) Update(_ context.Context, c repository.SessionCriteria, p repository.SessionUpdate) (int64, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	session, ok := r.sessions[string(hash)]
-	if !ok || session.revoked || !session.expires.After(now) {
-		return auth.ErrInvalidSession
+	if r.beforeUpdate != nil {
+		hook := r.beforeUpdate
+		r.beforeUpdate = nil
+		hook()
 	}
-	session.revoked = true
-	r.sessions[string(hash)] = session
-	return nil
+	if r.updateErr != nil {
+		return 0, r.updateErr
+	}
+	return r.update(c, p), nil
 }
 
 func TestSessionLifecycle(t *testing.T) {
@@ -120,13 +162,28 @@ func TestSessionLifecycle(t *testing.T) {
 	}
 }
 
+func TestRenewRejectsSessionChangedAfterRead(t *testing.T) {
+	ctx := context.Background()
+	repository := newMemorySessionRepository()
+	sessions := auth.NewSessions(repository)
+	token, _, err := sessions.Create(ctx, "alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	repository.beforeUpdate = func() { clear(repository.sessions) }
+	if _, _, _, err := sessions.Renew(ctx, token); !errors.Is(err, auth.ErrInvalidSession) {
+		t.Fatalf("renewal after concurrent removal: %v", err)
+	}
+}
+
 func TestSessionHTTPAndProxy(t *testing.T) {
 	t.Setenv("API_SHARED_SECRET", "test-secret")
-	credentials := &memoryCredentialRepository{records: map[string]auth.CredentialRecord{}}
+	credentials := &memoryCredentialRepository{records: map[string]models.User{}}
 	if err := (auth.NewCredentials(credentials)).Create(context.Background(), "alice", "valid-password-123"); err != nil {
 		t.Fatal(err)
 	}
 	repository := newMemorySessionRepository()
+	credentials.sessions = repository
 	sessions := auth.NewSessions(repository)
 	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("X-User-Id") != "alice" || r.Header.Get("X-Internal-Token") != "test-secret" || r.Header.Get("Cookie") != "" || r.Header.Get("Authorization") != "" {
@@ -136,7 +193,7 @@ func TestSessionHTTPAndProxy(t *testing.T) {
 	}))
 	defer backend.Close()
 	t.Setenv("CONFIG_URL", backend.URL)
-	usersRepo := &memoryUserRepository{users: map[string]auth.User{
+	usersRepo := &memoryUserRepository{users: map[string]models.User{
 		"alice": {UserID: "alice", Roles: []string{auth.QualityManagerRole}},
 	}}
 	router := routers.Setup(auth.NewCredentials(credentials), sessions, auth.NewUsers(usersRepo))

@@ -11,6 +11,7 @@ import (
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/qmessentials/qmessentials/apigw/internal/auth"
+	"github.com/qmessentials/qmessentials/apigw/internal/repository"
 	"github.com/qmessentials/qmessentials/apigw/routers"
 )
 
@@ -31,8 +32,9 @@ func main() {
 		os.Exit(1)
 	}
 	defer db.Close()
-	credentials := auth.NewCredentials(auth.NewSQLCredentialRepository(db))
-	users := auth.NewUsers(auth.NewSQLUserRepository(db))
+	store := repository.NewSQLStore(db)
+	credentials := auth.NewCredentials(store)
+	users := auth.NewUsers(store)
 	bootstrapID, bootstrapPassword := os.Getenv("BOOTSTRAP_ADMIN_USER_ID"), os.Getenv("BOOTSTRAP_ADMIN_PASSWORD")
 	if (bootstrapID == "") != (bootstrapPassword == "") {
 		slog.Error("Both bootstrap Administrator variables must be set together")
@@ -44,7 +46,7 @@ func main() {
 			os.Exit(1)
 		}
 	}
-	r := routers.Setup(credentials, auth.NewSessions(auth.NewSQLSessionRepository(db)), users)
+	r := routers.Setup(credentials, auth.NewSessions(store), users)
 	if err := r.Run(":" + port); err != nil {
 		slog.Error("server run failed", "error", err)
 		os.Exit(1)

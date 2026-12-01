@@ -5,127 +5,137 @@ import (
 	"context"
 	"errors"
 	"github.com/qmessentials/qmessentials/apigw/internal/auth"
+	"github.com/qmessentials/qmessentials/apigw/internal/models"
+	"github.com/qmessentials/qmessentials/apigw/internal/repository"
 	"github.com/qmessentials/qmessentials/apigw/routers"
 	"net/http"
 	"net/http/httptest"
 	"slices"
 	"testing"
-
-	"golang.org/x/crypto/bcrypt"
 )
 
 type memoryUserRepository struct {
-	users       map[string]auth.User
+	users       map[string]models.User
 	credentials *memoryCredentialRepository
 	sessions    *memorySessionRepository
 }
 
-func (r *memoryUserRepository) List(_ context.Context) ([]auth.User, error) {
-	list := []auth.User{}
-	for _, u := range r.users {
-		list = append(list, u)
+func copyUsers(source map[string]models.User) map[string]models.User {
+	copy := make(map[string]models.User, len(source))
+	for id, user := range source {
+		user.Roles = slices.Clone(user.Roles)
+		copy[id] = user
+	}
+	return copy
+}
+
+func (r *memoryUserRepository) Users() repository.UserRepository { return r }
+func (r *memoryUserRepository) Sessions() repository.SessionRepository {
+	if r.sessions == nil {
+		return newMemorySessionRepository()
+	}
+	return r.sessions
+}
+func (r *memoryUserRepository) InTx(ctx context.Context, fn func(repository.Tx) error) error {
+	users := copyUsers(r.users)
+	var credentials map[string]models.User
+	if r.credentials != nil {
+		credentials = copyUsers(r.credentials.records)
+	}
+	var sessions map[string]memorySession
+	if r.sessions != nil {
+		sessions = make(map[string]memorySession, len(r.sessions.sessions))
+		for key, session := range r.sessions.sessions {
+			sessions[key] = session
+		}
+	}
+	if err := fn(r); err != nil {
+		r.users = users
+		if r.credentials != nil {
+			r.credentials.records = credentials
+		}
+		if r.sessions != nil {
+			r.sessions.sessions = sessions
+		}
+		return err
+	}
+	return nil
+}
+func (r *memoryUserRepository) Lock(context.Context, repository.LockScope) error { return nil }
+func (r *memoryUserRepository) Query(_ context.Context, query repository.UserQuery) ([]models.User, error) {
+	list := []models.User{}
+	for id := range r.users {
+		u, _ := r.Get(context.Background(), id)
+		if query.Role == "" || slices.Contains(u.Roles, query.Role) {
+			list = append(list, u)
+		}
 	}
 	return list, nil
 }
-func (r *memoryUserRepository) Get(_ context.Context, id string) (auth.User, error) {
+func (r *memoryUserRepository) Get(_ context.Context, id string) (models.User, error) {
 	u, ok := r.users[id]
 	if !ok {
-		return auth.User{}, auth.ErrUserNotFound
+		return models.User{}, auth.ErrUserNotFound
 	}
 	if r.credentials != nil {
-		u.PasswordChangeRequired = r.credentials.records[id].PasswordChangeRequired
+		record := r.credentials.records[id]
+		u.PasswordHash = record.PasswordHash
+		u.PasswordChangeRequired = record.PasswordChangeRequired
+		u.Disabled = record.Disabled
 	}
 	return u, nil
 }
-func (r *memoryUserRepository) Create(_ context.Context, id, hash string, roles []string) error {
-	if _, exists := r.users[id]; exists {
+func (r *memoryUserRepository) GetForUpdate(ctx context.Context, id string) (models.User, error) {
+	return r.Get(ctx, id)
+}
+func (r *memoryUserRepository) Create(_ context.Context, u models.User) error {
+	if _, exists := r.users[u.UserID]; exists {
 		return auth.ErrUserExists
 	}
-	r.users[id] = auth.User{UserID: id, Roles: roles, PasswordChangeRequired: true}
+	r.users[u.UserID] = u
 	if r.credentials != nil {
-		r.credentials.records[id] = auth.CredentialRecord{UserID: id, PasswordHash: hash, PasswordChangeRequired: true}
+		r.credentials.records[u.UserID] = u
 	}
 	return nil
 }
-func (r *memoryUserRepository) SetDisabled(_ context.Context, id string, disabled bool) error {
+func (r *memoryUserRepository) Update(_ context.Context, id string, patch repository.UserUpdate) error {
 	u, ok := r.users[id]
 	if !ok {
 		return auth.ErrUserNotFound
 	}
-	if disabled && slices.Contains(u.Roles, auth.AdministratorRole) && r.enabledAdministratorCount(id) == 0 {
-		return auth.ErrLastAdministrator
+	if patch.PasswordHash != nil {
+		u.PasswordHash = *patch.PasswordHash
 	}
-	u.Disabled = disabled
+	if patch.PasswordChangeRequired != nil {
+		u.PasswordChangeRequired = *patch.PasswordChangeRequired
+	}
+	if patch.Disabled != nil {
+		u.Disabled = *patch.Disabled
+	}
+	if patch.Roles != nil {
+		u.Roles = *patch.Roles
+	}
 	r.users[id] = u
-	return nil
-}
-func (r *memoryUserRepository) SetRoles(_ context.Context, id string, roles []string) error {
-	u, ok := r.users[id]
-	if !ok {
-		return auth.ErrUserNotFound
+	if r.credentials != nil {
+		record := r.credentials.records[id]
+		record.PasswordHash = u.PasswordHash
+		record.PasswordChangeRequired = u.PasswordChangeRequired
+		record.Disabled = u.Disabled
+		r.credentials.records[id] = record
 	}
-	if !u.Disabled && slices.Contains(u.Roles, auth.AdministratorRole) && !slices.Contains(roles, auth.AdministratorRole) && r.enabledAdministratorCount(id) == 0 {
-		return auth.ErrLastAdministrator
-	}
-	u.Roles = roles
-	r.users[id] = u
-	return nil
-}
-func (r *memoryUserRepository) ResetPassword(_ context.Context, id, password, hash string) error {
-	if _, ok := r.users[id]; !ok {
-		return auth.ErrUserNotFound
-	}
-	record := r.credentials.records[id]
-	if bcrypt.CompareHashAndPassword([]byte(record.PasswordHash), []byte(password)) == nil {
-		return auth.ErrPasswordUnchanged
-	}
-	record.PasswordHash = hash
-	record.PasswordChangeRequired = true
-	r.credentials.records[id] = record
-	if r.sessions != nil {
-		r.sessions.mu.Lock()
-		defer r.sessions.mu.Unlock()
-		for key, session := range r.sessions.sessions {
-			if session.userID == id {
-				session.revoked = true
-				r.sessions.sessions[key] = session
-			}
-		}
-	}
-	return nil
-}
-func (r *memoryUserRepository) enabledAdministratorCount(exclude string) int {
-	count := 0
-	for id, u := range r.users {
-		if id != exclude && !u.Disabled && slices.Contains(u.Roles, auth.AdministratorRole) {
-			count++
-		}
-	}
-	return count
-}
-func (r *memoryUserRepository) Bootstrap(_ context.Context, id, _ string) error {
-	for _, u := range r.users {
-		if slices.Contains(u.Roles, auth.AdministratorRole) {
-			return nil
-		}
-	}
-	if _, exists := r.users[id]; exists {
-		return auth.ErrUserExists
-	}
-	r.users[id] = auth.User{UserID: id, Roles: []string{auth.AdministratorRole}}
 	return nil
 }
 
 func testUsers(ids ...string) auth.Users {
-	repository := &memoryUserRepository{users: map[string]auth.User{}}
+	repository := &memoryUserRepository{users: map[string]models.User{}}
 	for _, id := range ids {
-		repository.users[id] = auth.User{UserID: id, Roles: []string{}}
+		repository.users[id] = models.User{UserID: id, Roles: []string{}}
 	}
 	return auth.NewUsers(repository)
 }
 
 func TestUserRoleValidation(t *testing.T) {
-	repository := &memoryUserRepository{users: map[string]auth.User{}}
+	repository := &memoryUserRepository{users: map[string]models.User{}}
 	service := auth.NewUsers(repository)
 	for _, roles := range [][]string{nil, {"Owner"}, {auth.AdministratorRole, auth.AdministratorRole}} {
 		if err := service.Create(context.Background(), "person", "valid-password-123", roles); !errors.Is(err, auth.ErrInvalidRoles) {
@@ -149,7 +159,7 @@ func TestUserRoleValidation(t *testing.T) {
 
 func TestUserManagementHTTP(t *testing.T) {
 	t.Setenv("API_SHARED_SECRET", "test-secret")
-	usersRepo := &memoryUserRepository{users: map[string]auth.User{}}
+	usersRepo := &memoryUserRepository{users: map[string]models.User{}}
 	users := auth.NewUsers(usersRepo)
 	if err := users.Bootstrap(context.Background(), "admin", "valid-password-123"); err != nil {
 		t.Fatal(err)
@@ -160,15 +170,15 @@ func TestUserManagementHTTP(t *testing.T) {
 	if len(usersRepo.users) != 1 {
 		t.Fatal("bootstrap created a second account")
 	}
-	credentialsRepo := &memoryCredentialRepository{records: map[string]auth.CredentialRecord{}}
+	credentialsRepo := &memoryCredentialRepository{records: map[string]models.User{}}
 	credentials := auth.NewCredentials(credentialsRepo)
 	for _, id := range []string{"admin", "technician"} {
 		if err := credentials.Create(context.Background(), id, "valid-password-123"); err != nil {
 			t.Fatal(err)
 		}
 	}
-	usersRepo.users["technician"] = auth.User{UserID: "technician", Roles: []string{auth.TechnicianRole}}
-	router := routers.Setup(credentials, auth.NewSessions(newMemorySessionRepository()), users)
+	usersRepo.users["technician"] = models.User{UserID: "technician", Roles: []string{auth.TechnicianRole}}
+	router := routers.Setup(credentials, auth.NewSessions(credentialsRepo), users)
 	call := func(method, path, body string, cookie *http.Cookie) *httptest.ResponseRecorder {
 		t.Helper()
 		req := httptest.NewRequest(method, path, bytes.NewBufferString(body))
@@ -228,17 +238,15 @@ func TestUserManagementHTTP(t *testing.T) {
 
 func TestAdministratorCreatedUserMustChangeInitialPassword(t *testing.T) {
 	t.Setenv("API_SHARED_SECRET", "test-secret")
-	credentialsRepo := &memoryCredentialRepository{records: map[string]auth.CredentialRecord{}}
-	usersRepo := &memoryUserRepository{users: map[string]auth.User{}, credentials: credentialsRepo}
+	credentialsRepo := &memoryCredentialRepository{records: map[string]models.User{}}
+	usersRepo := &memoryUserRepository{users: map[string]models.User{}, credentials: credentialsRepo}
 	users := auth.NewUsers(usersRepo)
 	credentials := auth.NewCredentials(credentialsRepo)
 	if err := users.Bootstrap(context.Background(), "admin", "admin-password-123"); err != nil {
 		t.Fatal(err)
 	}
-	if err := credentials.Create(context.Background(), "admin", "admin-password-123"); err != nil {
-		t.Fatal(err)
-	}
-	router := routers.Setup(credentials, auth.NewSessions(newMemorySessionRepository()), users)
+
+	router := routers.Setup(credentials, auth.NewSessions(credentialsRepo), users)
 	call := func(method, path, body string, cookie *http.Cookie) *httptest.ResponseRecorder {
 		t.Helper()
 		req := httptest.NewRequest(method, path, bytes.NewBufferString(body))
@@ -290,23 +298,45 @@ func TestAdministratorCreatedUserMustChangeInitialPassword(t *testing.T) {
 	}
 }
 
-func TestAdministratorPasswordReset(t *testing.T) {
-	t.Setenv("API_SHARED_SECRET", "test-secret")
-	credentialsRepo := &memoryCredentialRepository{records: map[string]auth.CredentialRecord{}}
-	sessionsRepo := newMemorySessionRepository()
-	usersRepo := &memoryUserRepository{users: map[string]auth.User{}, credentials: credentialsRepo, sessions: sessionsRepo}
-	users := auth.NewUsers(usersRepo)
-	credentials := auth.NewCredentials(credentialsRepo)
-	if err := users.Bootstrap(context.Background(), "admin", "admin-password-123"); err != nil {
+func TestPasswordResetRollsBackWhenSessionRevocationFails(t *testing.T) {
+	ctx := context.Background()
+	credentials := &memoryCredentialRepository{records: map[string]models.User{}}
+	sessions := newMemorySessionRepository()
+	store := &memoryUserRepository{users: map[string]models.User{}, credentials: credentials, sessions: sessions}
+	users := auth.NewUsers(store)
+	if err := users.Create(ctx, "alice", "original-password-123", []string{auth.TechnicianRole}); err != nil {
 		t.Fatal(err)
 	}
-	for _, id := range []string{"admin", "technician"} {
-		if err := credentials.Create(context.Background(), id, "old-password-123"); err != nil {
-			t.Fatal(err)
-		}
+	sentinel := errors.New("session update failed")
+	sessions.updateErr = sentinel
+	if err := users.ResetPassword(ctx, "alice", "temporary-password-123"); !errors.Is(err, sentinel) {
+		t.Fatalf("expected revocation failure: %v", err)
 	}
-	usersRepo.users["technician"] = auth.User{UserID: "technician", Roles: []string{auth.TechnicianRole}}
-	router := routers.Setup(credentials, auth.NewSessions(sessionsRepo), users)
+	service := auth.NewCredentials(credentials)
+	if _, err := service.Authenticate(ctx, "alice", "original-password-123"); err != nil {
+		t.Fatalf("original password was not restored: %v", err)
+	}
+	if _, err := service.Authenticate(ctx, "alice", "temporary-password-123"); !errors.Is(err, auth.ErrInvalidCredentials) {
+		t.Fatalf("temporary password survived failed reset: %v", err)
+	}
+}
+
+func TestAdministratorPasswordReset(t *testing.T) {
+	t.Setenv("API_SHARED_SECRET", "test-secret")
+	credentialsRepo := &memoryCredentialRepository{records: map[string]models.User{}}
+	sessionsRepo := newMemorySessionRepository()
+	credentialsRepo.sessions = sessionsRepo
+	usersRepo := &memoryUserRepository{users: map[string]models.User{}, credentials: credentialsRepo, sessions: sessionsRepo}
+	users := auth.NewUsers(usersRepo)
+	credentials := auth.NewCredentials(credentialsRepo)
+	if err := users.Bootstrap(context.Background(), "admin", "old-password-123"); err != nil {
+		t.Fatal(err)
+	}
+	if err := credentials.Create(context.Background(), "technician", "old-password-123"); err != nil {
+		t.Fatal(err)
+	}
+	usersRepo.users["technician"] = models.User{UserID: "technician", Roles: []string{auth.TechnicianRole}}
+	router := routers.Setup(credentials, auth.NewSessions(credentialsRepo), users)
 	call := func(method, path, body string, cookie *http.Cookie) *httptest.ResponseRecorder {
 		t.Helper()
 		req := httptest.NewRequest(method, path, bytes.NewBufferString(body))
@@ -328,6 +358,11 @@ func TestAdministratorPasswordReset(t *testing.T) {
 	}
 	adminCookie := adminLogin.Result().Cookies()[0]
 	technicianCookie := technicianLogin.Result().Cookies()[0]
+	secondTechnicianLogin := login("technician", "old-password-123")
+	if secondTechnicianLogin.Code != 200 {
+		t.Fatalf("second technician login: %d", secondTechnicianLogin.Code)
+	}
+	secondTechnicianCookie := secondTechnicianLogin.Result().Cookies()[0]
 	resetPath := "/api/admin/users/technician/password"
 	resetBody := `{"password":"temporary-password-123"}`
 	for _, tc := range []struct {
@@ -352,6 +387,9 @@ func TestAdministratorPasswordReset(t *testing.T) {
 	}
 	if response := call("GET", "/api/session", "", technicianCookie); response.Code != 401 {
 		t.Fatalf("old session survived reset: %d", response.Code)
+	}
+	if response := call("GET", "/api/session", "", secondTechnicianCookie); response.Code != 401 {
+		t.Fatalf("second session survived reset: %d", response.Code)
 	}
 	if response := call("GET", "/api/intake/samples", "", technicianCookie); response.Code != 401 {
 		t.Fatalf("old session accessed protected API: %d", response.Code)
