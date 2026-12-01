@@ -15,10 +15,17 @@ import (
 func TestProxyPermissions(t *testing.T) {
 	t.Setenv("API_SHARED_SECRET", "test-secret")
 	var forwarded atomic.Int32
+	expectedRoles := map[string]string{
+		"admin": "Administrator", "manager": "Quality Manager", "technician": "Technician",
+		"both": "Technician,Quality Manager", "disabled": "Technician",
+	}
 	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		forwarded.Add(1)
 		if r.Header.Get("X-Internal-Token") != "test-secret" || r.Header.Get("X-User-Id") == "" {
 			t.Errorf("missing trusted proxy headers: %v", r.Header)
+		}
+		if got, want := r.Header.Get("X-User-Roles"), expectedRoles[r.Header.Get("X-User-Id")]; got != want {
+			t.Errorf("forwarded roles = %q, want %q", got, want)
 		}
 		w.WriteHeader(http.StatusNoContent)
 	}))
@@ -57,6 +64,8 @@ func TestProxyPermissions(t *testing.T) {
 		{"disabled account", "disabled", "GET", "/api/intake/samples", http.StatusUnauthorized},
 		{"technician product read", "technician", "GET", "/api/config/products/widget", http.StatusNoContent},
 		{"manager product read", "manager", "GET", "/api/config/products/widget", http.StatusNoContent},
+		{"technician product list", "technician", "GET", "/api/config/products?activeOnly=true", http.StatusNoContent},
+		{"manager product list", "manager", "GET", "/api/config/products?activeOnly=true", http.StatusNoContent},
 		{"user with both roles reads product", "both", "GET", "/api/config/products/widget", http.StatusNoContent},
 		{"administrator does not inherit product read", "admin", "GET", "/api/config/products/widget", http.StatusForbidden},
 		{"unassigned product read", "unassigned", "GET", "/api/config/products/widget", http.StatusForbidden},
@@ -65,7 +74,13 @@ func TestProxyPermissions(t *testing.T) {
 		{"technician sample list", "technician", "GET", "/api/intake/samples", http.StatusNoContent},
 		{"user with both roles reads samples", "both", "GET", "/api/intake/samples", http.StatusNoContent},
 		{"technician sample detail", "technician", "GET", "/api/intake/samples/ABC", http.StatusNoContent},
-		{"manager does not inherit sample read", "manager", "GET", "/api/intake/samples", http.StatusForbidden},
+		{"manager sample list", "manager", "GET", "/api/intake/samples", http.StatusNoContent},
+		{"manager sample detail", "manager", "GET", "/api/intake/samples/ABC", http.StatusNoContent},
+		{"technician sample create", "technician", "POST", "/api/intake/samples", http.StatusNoContent},
+		{"manager sample create", "manager", "POST", "/api/intake/samples", http.StatusNoContent},
+		{"technician status change", "technician", "PATCH", "/api/intake/samples/ABC/status", http.StatusNoContent},
+		{"manager status change", "manager", "PATCH", "/api/intake/samples/ABC/status", http.StatusNoContent},
+		{"unassigned sample create", "unassigned", "POST", "/api/intake/samples", http.StatusForbidden},
 		{"technician result submission", "technician", "POST", "/api/intake/test-results", http.StatusNoContent},
 		{"user with both roles submits result", "both", "POST", "/api/intake/test-results", http.StatusNoContent},
 		{"manager does not inherit result submission", "manager", "POST", "/api/intake/test-results", http.StatusForbidden},
@@ -91,6 +106,7 @@ func TestProxyPermissions(t *testing.T) {
 			} else if test.user == "invalid" {
 				req.AddCookie(&http.Cookie{Name: "session", Value: "invalid"})
 			}
+			req.Header.Set("X-User-Roles", "Administrator")
 			response, err := gateway.Client().Do(req)
 			if err != nil {
 				t.Fatal(err)
@@ -107,11 +123,12 @@ func TestProxyPermissions(t *testing.T) {
 
 	// Roles are read on each decision, so changes affect an existing session.
 	usersRepo.users["technician"] = models.User{UserID: "technician", Roles: []string{auth.QualityManagerRole}}
+	expectedRoles["technician"] = auth.QualityManagerRole
 	for _, test := range []struct {
 		route string
 		want  int
 	}{
-		{"/api/intake/samples", http.StatusForbidden},
+		{"/api/intake/samples", http.StatusNoContent},
 		{"/api/config/products/widget", http.StatusNoContent},
 	} {
 		req, err := http.NewRequest(http.MethodGet, gateway.URL+test.route, nil)

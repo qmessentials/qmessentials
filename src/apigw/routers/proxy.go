@@ -14,6 +14,8 @@ import (
 	"github.com/qmessentials/qmessentials/apigw/internal/auth"
 )
 
+const authenticatedRolesKey = "roles"
+
 func registerProxyRoutes(r *gin.RouterGroup, sessions auth.Sessions, users auth.Users, apiSharedSecret string, intakeUrl, configUrl, subscriptionUrl *url.URL) {
 	r.Any("/intake/*proxyPath", authenticateSession(sessions), authorizeProxy(users, "intake"), func(c *gin.Context) {
 		proxyRequest(c, apiSharedSecret, intakeUrl)
@@ -51,6 +53,7 @@ func authorizeProxy(users auth.Users, service string) gin.HandlerFunc {
 			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "Forbidden"})
 			return
 		}
+		c.Set(authenticatedRolesKey, user.Roles)
 		c.Next()
 	}
 }
@@ -67,15 +70,24 @@ func hasPermission(roles []string, method, service, route string) bool {
 
 	switch service {
 	case "config":
+		if method == http.MethodGet && len(parts) == 1 && parts[0] == "products" {
+			return hasRole(auth.TechnicianRole) || hasRole(auth.QualityManagerRole)
+		}
 		if method == http.MethodGet && len(parts) == 2 && parts[0] == "products" && validID(parts[1]) {
 			return hasRole(auth.TechnicianRole) || hasRole(auth.QualityManagerRole)
 		}
 	case "intake":
 		if method == http.MethodGet && len(parts) == 1 && parts[0] == "samples" {
-			return hasRole(auth.TechnicianRole)
+			return hasRole(auth.TechnicianRole) || hasRole(auth.QualityManagerRole)
 		}
 		if method == http.MethodGet && len(parts) == 2 && parts[0] == "samples" && validID(parts[1]) {
-			return hasRole(auth.TechnicianRole)
+			return hasRole(auth.TechnicianRole) || hasRole(auth.QualityManagerRole)
+		}
+		if method == http.MethodPost && len(parts) == 1 && parts[0] == "samples" {
+			return hasRole(auth.TechnicianRole) || hasRole(auth.QualityManagerRole)
+		}
+		if method == http.MethodPatch && len(parts) == 3 && parts[0] == "samples" && validID(parts[1]) && parts[2] == "status" {
+			return hasRole(auth.TechnicianRole) || hasRole(auth.QualityManagerRole)
 		}
 		if method == http.MethodPost && len(parts) == 1 && parts[0] == "test-results" {
 			return hasRole(auth.TechnicianRole)
@@ -95,6 +107,7 @@ func hasPermission(roles []string, method, service, route string) bool {
 
 func proxyRequest(c *gin.Context, apiSharedSecret string, apiUrl *url.URL) {
 	userID := c.GetString(authenticatedUserIDKey)
+	roles := c.GetStringSlice(authenticatedRolesKey)
 	proxyPath := c.Param("proxyPath")
 
 	slog.Info("proxying request", "path", proxyPath, "user", userID, "dest", apiUrl.Host)
@@ -109,6 +122,7 @@ func proxyRequest(c *gin.Context, apiSharedSecret string, apiUrl *url.URL) {
 			req.Out.Header.Del("Authorization")
 			req.Out.Header.Set("X-Internal-Token", apiSharedSecret)
 			req.Out.Header.Set("X-User-Id", userID)
+			req.Out.Header.Set("X-User-Roles", strings.Join(roles, ","))
 		},
 	}
 	proxy.ServeHTTP(c.Writer, c.Request)
