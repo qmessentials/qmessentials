@@ -64,6 +64,8 @@ func TestProxyPermissions(t *testing.T) {
 		{"disabled account", "disabled", "GET", "/api/intake/samples", http.StatusUnauthorized},
 		{"technician product read", "technician", "GET", "/api/config/products/widget", http.StatusNoContent},
 		{"manager product read", "manager", "GET", "/api/config/products/widget", http.StatusNoContent},
+		{"technician product list", "technician", "GET", "/api/config/products?activeOnly=true", http.StatusNoContent},
+		{"manager product list", "manager", "GET", "/api/config/products?activeOnly=true", http.StatusNoContent},
 		{"user with both roles reads product", "both", "GET", "/api/config/products/widget", http.StatusNoContent},
 		{"administrator does not inherit product read", "admin", "GET", "/api/config/products/widget", http.StatusForbidden},
 		{"unassigned product read", "unassigned", "GET", "/api/config/products/widget", http.StatusForbidden},

@@ -70,6 +70,9 @@ func hasPermission(roles []string, method, service, route string) bool {
 
 	switch service {
 	case "config":
+		if method == http.MethodGet && len(parts) == 1 && parts[0] == "products" {
+			return hasRole(auth.TechnicianRole) || hasRole(auth.QualityManagerRole)
+		}
 		if method == http.MethodGet && len(parts) == 2 && parts[0] == "products" && validID(parts[1]) {
 			return hasRole(auth.TechnicianRole) || hasRole(auth.QualityManagerRole)
 		}
