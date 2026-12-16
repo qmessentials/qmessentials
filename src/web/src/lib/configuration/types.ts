@@ -11,6 +11,7 @@ export interface Test {
     testName: string
     canonicalTestName: string
     documentationReferences: string[]
+    isActive: boolean
 }
 
 export interface ProductTestConfiguration {
@@ -23,4 +24,5 @@ export interface ProductTestConfiguration {
     minValue: number
     maxValue: number
     isCritical: boolean
+    isActive: boolean
 }

@@ -89,6 +89,9 @@ func hasPermission(roles []string, method, service, route string) bool {
 		if method == http.MethodPatch && len(parts) == 3 && parts[0] == "samples" && validID(parts[1]) && parts[2] == "status" {
 			return hasRole(auth.TechnicianRole) || hasRole(auth.QualityManagerRole)
 		}
+		if method == http.MethodGet && len(parts) == 1 && parts[0] == "test-result-outcomes" {
+			return hasRole(auth.TechnicianRole)
+		}
 		if method == http.MethodPost && len(parts) == 1 && parts[0] == "test-results" {
 			return hasRole(auth.TechnicianRole)
 		}

@@ -9,15 +9,18 @@ export interface Sample {
 }
 
 export interface SubmitTestResultInput {
+    submissionId: string
     serialNumber: string
-    partNumber: string
     canonicalTestName: string
     modifiers: string[]
     testResult: number
-    unit: string
-    decimalPlaces: number
-    minValue: number | null
-    maxValue: number | null
+}
+
+export interface TestResultOutcome extends SubmitTestResultInput {
+    submittedBy: string
+    status: 'accepted' | 'rejected' | 'failed'
+    reason?: string
+    occurredAt: string
 }
 
 export interface TestResult {
@@ -32,6 +35,8 @@ export interface TestResult {
     minValue: number | null
     maxValue: number | null
     hashValue: string
+    submittedBy: string | null
+    submissionId: string | null
     voidedAt: Date | null
     voidedBy: string | null
     voidedReason: string | null

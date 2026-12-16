@@ -1,4 +1,3 @@
-// Package repositories provides database access.
 package repositories
 
 import (
