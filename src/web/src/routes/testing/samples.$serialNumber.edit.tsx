@@ -1,7 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { newSubmissionId, sampleMutations, testResultMutations } from "@/lib/intake/mutations.ts";
-import { sampleQueries, useTestResultOutcomes } from "@/lib/intake/queries.ts";
+import { sampleQueries } from "@/lib/intake/queries.ts";
+import { useTestResultOutcomes } from "@/lib/intake/streams.ts";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field.tsx";
 import { Input } from "@/components/ui/input.tsx";
 import {

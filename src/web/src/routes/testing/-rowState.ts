@@ -29,7 +29,7 @@ export function rowState(
         && !mine.some(o => o.submissionId === p.submissionId))
     if (waiting) return {status: 'pending', testResult: waiting.testResult}
 
-    const last = mine.at(-1)
+    const last = mine[mine.length - 1]
     if (last && last.status !== 'accepted') return {status: last.status, reason: last.reason ?? ''}
     return {status: 'empty'}
 }
