@@ -3,7 +3,6 @@ package routers
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -11,13 +10,19 @@ import (
 
 	"github.com/qmessentials/qmessentials/intake/messaging"
 	"github.com/qmessentials/qmessentials/intake/models"
+	"github.com/qmessentials/qmessentials/intake/services"
 )
 
-type capturePublisher struct{ messages [][]byte }
+type captureQueue struct{ submissions []models.TestResultSubmission }
 
-func (p *capturePublisher) Publish(_ context.Context, _ string, data []byte) error {
-	p.messages = append(p.messages, data)
+func (q *captureQueue) Enqueue(_ context.Context, submission models.TestResultSubmission) error {
+	q.submissions = append(q.submissions, submission)
 	return nil
+}
+
+func newRouter(samples *sampleStore, queue *captureQueue, outcomes *outcomeStore) http.Handler {
+	return Setup(services.NewSampleService(samples, productLookup{}),
+		services.NewTestResultService(samples, nil, productLookup{}, queue, outcomes, nil), "secret")
 }
 
 type outcomeStore struct {
@@ -51,9 +56,8 @@ func serve(t *testing.T, router http.Handler, method, path, body, role string, h
 }
 
 func TestSubmitTestResult(t *testing.T) {
-	t.Setenv("API_SHARED_SECRET", "secret")
-	publisher := &capturePublisher{}
-	router := Setup(&sampleStore{}, nil, publisher, nil, productLookup{})
+	queue := &captureQueue{}
+	router := newRouter(&sampleStore{}, queue, nil)
 	const id = `"submissionId":"0192f0c4-0000-7000-8000-000000000001"`
 	valid := `{` + id + `,"serialNumber":"S1","canonicalTestName":"width","testResult":0,"submittedBy":"someone-else"}`
 
@@ -71,29 +75,31 @@ func TestSubmitTestResult(t *testing.T) {
 	if got := serve(t, router, "POST", "/test-results", valid, "Quality Manager").Code; got != http.StatusForbidden {
 		t.Errorf("manager submit: %d", got)
 	}
-	if len(publisher.messages) != 0 {
-		t.Fatalf("rejected requests were queued: %d", len(publisher.messages))
+	if len(queue.submissions) != 0 {
+		t.Fatalf("rejected requests were queued: %d", len(queue.submissions))
 	}
 
 	if got := serve(t, router, "POST", "/test-results", valid, "Technician").Code; got != http.StatusAccepted {
 		t.Fatalf("submit: %d", got)
 	}
-	var queued models.TestResultSubmission
-	if err := json.Unmarshal(publisher.messages[0], &queued); err != nil {
-		t.Fatal(err)
-	}
+	queued := queue.submissions[0]
 	if queued.SubmittedBy != "tech" || queued.TestResult == nil || *queued.TestResult != 0 {
 		t.Fatalf("unexpected submission: %+v", queued)
 	}
 }
 
-func TestStreamOutcomes(t *testing.T) {
-	t.Setenv("API_SHARED_SECRET", "secret")
-	store := &outcomeStore{outcomes: []messaging.StoredOutcome{
-		{Sequence: 8, Data: []byte(`{"serialNumber":"S1","status":"accepted"}`)},
-		{Sequence: 9, Data: []byte(`{"serialNumber":"S2","status":"rejected"}`)},
+func storedOutcome(sequence uint64, serialNumber, status string) messaging.StoredOutcome {
+	return messaging.StoredOutcome{Sequence: sequence, Outcome: models.TestResultOutcome{
+		TestResultSubmission: models.TestResultSubmission{SerialNumber: serialNumber}, Status: status,
 	}}
-	router := Setup(&sampleStore{}, nil, &capturePublisher{}, store, productLookup{})
+}
+
+func TestStreamOutcomes(t *testing.T) {
+	store := &outcomeStore{outcomes: []messaging.StoredOutcome{
+		storedOutcome(8, "S1", models.OutcomeAccepted),
+		storedOutcome(9, "S2", models.OutcomeRejected),
+	}}
+	router := newRouter(&sampleStore{}, &captureQueue{}, store)
 
 	response := serve(t, router, "GET", "/test-result-outcomes?serialNumber=S1", "", "Technician", "Last-Event-ID", "7")
 	body := response.Body.String()

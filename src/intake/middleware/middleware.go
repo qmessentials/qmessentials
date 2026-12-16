@@ -8,6 +8,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+// Logging logs each request, or the errors recorded while handling it.
 func Logging() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		start := time.Now()
@@ -38,6 +39,7 @@ func Logging() gin.HandlerFunc {
 	}
 }
 
+// SharedSecret rejects requests that lack the secret shared between services.
 func SharedSecret(secret string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		token := c.Request.Header.Get("X-Internal-Token")

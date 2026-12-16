@@ -6,6 +6,8 @@ import (
 	"github.com/google/uuid"
 )
 
+// TestResult is a recorded measurement, with a snapshot of the specification in
+// effect when it was recorded. MinValue and MaxValue are nil when unlimited.
 type TestResult struct {
 	ID                uuid.UUID  `json:"id"`
 	SerialNumber      string     `json:"serialNumber"`
@@ -40,6 +42,8 @@ type TestResultSubmission struct {
 	SubmittedBy       string    `json:"submittedBy"`
 }
 
+// The statuses of a TestResultOutcome: saved, refused for good, or not
+// processed because of a fault.
 const (
 	OutcomeAccepted = "accepted"
 	OutcomeRejected = "rejected"

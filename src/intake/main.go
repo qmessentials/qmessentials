@@ -13,12 +13,15 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
+	"github.com/qmessentials/qmessentials/intake/clients"
+	"github.com/qmessentials/qmessentials/intake/consumers"
 	"github.com/qmessentials/qmessentials/intake/messaging"
 	"github.com/qmessentials/qmessentials/intake/repositories"
 	"github.com/qmessentials/qmessentials/intake/routers"
 	"github.com/qmessentials/qmessentials/intake/services"
 )
 
+// main wires Intake together and serves it.
 func main() {
 	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stdout, nil)))
 
@@ -69,18 +72,22 @@ func main() {
 	}
 
 	publisher := messaging.NewNatsPublisher(js)
-	subscriber := messaging.NewNatsSubscriber(js)
+	outcomes := messaging.NewNatsOutcomes(js, publisher)
+	apiSharedSecret := mustGetEnv("API_SHARED_SECRET")
+	configurationClient := clients.NewConfigurationClientHTTP(&http.Client{Timeout: 10 * time.Second},
+		mustGetEnv("CONFIG_URL"), apiSharedSecret)
 
-	configService := services.NewConfigurationServiceHTTP(&http.Client{Timeout: 10 * time.Second},
-		mustGetEnv("CONFIG_URL"), mustGetEnv("API_SHARED_SECRET"))
-	testResultConsumer := services.NewTestResultConsumer(subscriber, publisher, sampleRepo, testResultRepo,
-		configService, new(os.Getenv("HASH_KEY")))
-	if err = testResultConsumer.Subscribe(ctx, "TEST_RESULTS", "test-results"); err != nil {
+	sampleService := services.NewSampleService(sampleRepo, configurationClient)
+	testResultService := services.NewTestResultService(sampleRepo, testResultRepo, configurationClient,
+		messaging.NewNatsSubmissionQueue(publisher), outcomes, new(os.Getenv("HASH_KEY")))
+
+	testResultConsumer := consumers.NewTestResultConsumer(messaging.NewNatsSubscriber(js), testResultService, outcomes)
+	if err = testResultConsumer.Subscribe(ctx); err != nil {
 		slog.Error("failed to subscribe to NATS queue", "error", err)
 		os.Exit(1)
 	}
 
-	r := routers.Setup(sampleRepo, testResultRepo, publisher, messaging.NewNatsOutcomeReader(js), configService)
+	r := routers.Setup(sampleService, testResultService, apiSharedSecret)
 
 	slog.Info("starting server", "port", port)
 	if err = r.Run(":" + port); err != nil {

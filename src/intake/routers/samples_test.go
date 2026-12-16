@@ -7,10 +7,10 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/qmessentials/qmessentials/intake/clients"
 	"github.com/qmessentials/qmessentials/intake/models"
 	"github.com/qmessentials/qmessentials/intake/models/configuration"
 	"github.com/qmessentials/qmessentials/intake/repositories"
-	"github.com/qmessentials/qmessentials/intake/services"
 )
 
 type sampleStore struct{ sample *models.Sample }
@@ -45,20 +45,14 @@ func (productLookup) GetProductTestConfigurations(context.Context, string) ([]co
 
 func (productLookup) GetProductMetadata(_ context.Context, part string) (*models.ProductMetadata, error) {
 	if part != "P1" {
-		return nil, services.ErrProductNotFound
+		return nil, clients.ErrProductNotFound
 	}
 	return &models.ProductMetadata{}, nil
 }
 
-type testPublisher struct{ calls int }
-
-func (p *testPublisher) Publish(context.Context, string, []byte) error { p.calls++; return nil }
-
-func TestSampleLifecycleAndResultGate(t *testing.T) {
-	t.Setenv("API_SHARED_SECRET", "secret")
+func TestSampleLifecycle(t *testing.T) {
 	store := &sampleStore{}
-	publisher := &testPublisher{}
-	router := Setup(store, nil, publisher, nil, productLookup{})
+	router := newRouter(store, &captureQueue{}, nil)
 	request := func(method, path, body, role string) int {
 		t.Helper()
 		req := httptest.NewRequest(method, path, bytes.NewBufferString(body))
