@@ -10,10 +10,12 @@ import (
 	"strings"
 
 	"github.com/qmessentials/qmessentials/intake/models"
+	"github.com/qmessentials/qmessentials/intake/models/configuration"
 )
 
 type ConfigurationService interface {
 	GetProductMetadata(ctx context.Context, partNumber string) (*models.ProductMetadata, error)
+	GetProductTestConfigurations(ctx context.Context, partNumber string) ([]configuration.ProductTestConfiguration, error)
 }
 
 var ErrProductNotFound = errors.New("product not found")
@@ -33,29 +35,43 @@ func NewConfigurationServiceHTTP(client *http.Client, baseURL string, apiSharedS
 }
 
 func (s *ConfigurationServiceHTTP) GetProductMetadata(ctx context.Context, partNumber string) (*models.ProductMetadata, error) {
-	requestURL := fmt.Sprintf("%s/products/%s/metadata", s.baseURL, url.PathEscape(partNumber))
+	var metadata models.ProductMetadata
+	if err := s.getProductResource(ctx, partNumber, "metadata", &metadata); err != nil {
+		return nil, err
+	}
+	return &metadata, nil
+}
+
+func (s *ConfigurationServiceHTTP) GetProductTestConfigurations(ctx context.Context,
+	partNumber string) ([]configuration.ProductTestConfiguration, error) {
+	var configurations []configuration.ProductTestConfiguration
+	if err := s.getProductResource(ctx, partNumber, "test-configurations", &configurations); err != nil {
+		return nil, err
+	}
+	return configurations, nil
+}
+
+func (s *ConfigurationServiceHTTP) getProductResource(ctx context.Context, partNumber, resource string, target any) error {
+	requestURL := fmt.Sprintf("%s/products/%s/%s", s.baseURL, url.PathEscape(partNumber), resource)
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, requestURL, nil)
 	if err != nil {
-		return nil, fmt.Errorf("create product metadata request: %w", err)
+		return fmt.Errorf("create product %s request: %w", resource, err)
 	}
 	request.Header.Set("X-Internal-Token", s.apiSharedSecret)
 
 	response, err := s.client.Do(request)
 	if err != nil {
-		return nil, fmt.Errorf("get product metadata: %w", err)
+		return fmt.Errorf("get product %s: %w", resource, err)
 	}
 	defer response.Body.Close()
 	if response.StatusCode == http.StatusNotFound {
-		return nil, ErrProductNotFound
+		return ErrProductNotFound
 	}
-
 	if response.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("get product metadata: unexpected status %s", response.Status)
+		return fmt.Errorf("get product %s: unexpected status %s", resource, response.Status)
 	}
-
-	var metadata models.ProductMetadata
-	if err = json.NewDecoder(response.Body).Decode(&metadata); err != nil {
-		return nil, fmt.Errorf("decode product metadata: %w", err)
+	if err = json.NewDecoder(response.Body).Decode(target); err != nil {
+		return fmt.Errorf("decode product %s: %w", resource, err)
 	}
-	return &metadata, nil
+	return nil
 }

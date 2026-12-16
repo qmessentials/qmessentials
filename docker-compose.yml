@@ -286,6 +286,17 @@ services:
           echo "Waiting for NATS..."
           sleep 1
         done
+        until nats stream add TEST_OUTCOMES \
+          --server=nats://nats:4222 \
+          --subjects='test-outcomes.>' \
+          --retention=limits \
+          --max-age=24h \
+          --storage=file \
+          --replicas=1 \
+          --defaults; do
+          echo "Waiting for NATS..."
+          sleep 1
+        done
 
 networks:
   qmessentials-network:

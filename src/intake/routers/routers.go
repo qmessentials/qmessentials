@@ -17,7 +17,8 @@ import (
 	"github.com/qmessentials/qmessentials/intake/services"
 )
 
-func Setup(sampleRepo repositories.SampleRepository, testResultRepo repositories.TestResultRepository, publisher messaging.Publisher, configuration services.ConfigurationService) *gin.Engine {
+func Setup(sampleRepo repositories.SampleRepository, testResultRepo repositories.TestResultRepository, publisher messaging.Publisher,
+	outcomes messaging.OutcomeReader, configuration services.ConfigurationService) *gin.Engine {
 	r := gin.New()
 	r.Use(middleware.Logging())
 	r.Use(gin.Recovery())
@@ -130,43 +131,8 @@ func Setup(sampleRepo repositories.SampleRepository, testResultRepo repositories
 		}
 		c.JSON(http.StatusOK, sample)
 	})
-	r.POST("/test-results", func(c *gin.Context) {
-		body, err := c.GetRawData()
-		if err != nil {
-			_ = c.Error(err)
-			c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"error": "Failed to read request body"})
-			return
-		}
-		var input struct {
-			SerialNumber string `json:"serialNumber"`
-		}
-		if err := json.Unmarshal(body, &input); err != nil || input.SerialNumber == "" {
-			c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"error": "Serial number is required"})
-			return
-		}
-		sample, err := sampleRepo.GetBySerialNumber(c.Request.Context(), input.SerialNumber)
-		if errors.Is(err, repositories.ErrSampleNotFound) {
-			c.AbortWithStatusJSON(http.StatusNotFound, gin.H{"error": "Sample not found"})
-			return
-		}
-		if err != nil {
-			_ = c.Error(err)
-			c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "Could not fetch sample"})
-			return
-		}
-		if sample.Status != "TESTING" {
-			c.AbortWithStatusJSON(http.StatusConflict, gin.H{"error": "Sample is not available for testing"})
-			return
-		}
-
-		if err = publisher.Publish(c.Request.Context(), "test-results", body); err != nil {
-			_ = c.Error(err)
-			c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "Failed to publish test result"})
-			return
-		}
-
-		c.Status(http.StatusAccepted)
-	})
+	r.POST("/test-results", submitTestResult(publisher))
+	r.GET("/test-result-outcomes", streamOutcomes(outcomes))
 	r.PATCH("/test-results/:id", func(c *gin.Context) {
 		id, err := uuid.Parse(c.Param("id"))
 		if err != nil {

@@ -65,6 +65,10 @@ func (r productRepositoryStub) GetMetadataByPartNumber(context.Context, string) 
 	return r.metadata, nil
 }
 
+func (r productRepositoryStub) ListActiveTestConfigurations(context.Context, string) ([]models.ProductTestConfiguration, error) {
+	return nil, nil
+}
+
 func TestGetInternalProductMetadata(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	metadataType := "regex"

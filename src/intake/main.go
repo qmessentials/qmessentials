@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/nats-io/nats.go"
@@ -70,14 +71,16 @@ func main() {
 	publisher := messaging.NewNatsPublisher(js)
 	subscriber := messaging.NewNatsSubscriber(js)
 
-	testResultConsumer := services.NewTestResultConsumer(subscriber, testResultRepo, new(os.Getenv("HASH_KEY")), services.HashPayload)
+	configService := services.NewConfigurationServiceHTTP(&http.Client{Timeout: 10 * time.Second},
+		mustGetEnv("CONFIG_URL"), mustGetEnv("API_SHARED_SECRET"))
+	testResultConsumer := services.NewTestResultConsumer(subscriber, publisher, sampleRepo, testResultRepo,
+		configService, new(os.Getenv("HASH_KEY")))
 	if err = testResultConsumer.Subscribe(ctx, "TEST_RESULTS", "test-results"); err != nil {
 		slog.Error("failed to subscribe to NATS queue", "error", err)
 		os.Exit(1)
 	}
 
-	configService := services.NewConfigurationServiceHTTP(http.DefaultClient, mustGetEnv("CONFIG_URL"), mustGetEnv("API_SHARED_SECRET"))
-	r := routers.Setup(sampleRepo, testResultRepo, publisher, configService)
+	r := routers.Setup(sampleRepo, testResultRepo, publisher, messaging.NewNatsOutcomeReader(js), configService)
 
 	slog.Info("starting server", "port", port)
 	if err = r.Run(":" + port); err != nil {

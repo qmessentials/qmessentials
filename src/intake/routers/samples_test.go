@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/qmessentials/qmessentials/intake/models"
+	"github.com/qmessentials/qmessentials/intake/models/configuration"
 	"github.com/qmessentials/qmessentials/intake/repositories"
 	"github.com/qmessentials/qmessentials/intake/services"
 )
@@ -38,6 +39,10 @@ func (s *sampleStore) Transition(_ context.Context, serial, from, to string) (*m
 
 type productLookup struct{}
 
+func (productLookup) GetProductTestConfigurations(context.Context, string) ([]configuration.ProductTestConfiguration, error) {
+	return nil, nil
+}
+
 func (productLookup) GetProductMetadata(_ context.Context, part string) (*models.ProductMetadata, error) {
 	if part != "P1" {
 		return nil, services.ErrProductNotFound
@@ -53,7 +58,7 @@ func TestSampleLifecycleAndResultGate(t *testing.T) {
 	t.Setenv("API_SHARED_SECRET", "secret")
 	store := &sampleStore{}
 	publisher := &testPublisher{}
-	router := Setup(store, nil, publisher, productLookup{})
+	router := Setup(store, nil, publisher, nil, productLookup{})
 	request := func(method, path, body, role string) int {
 		t.Helper()
 		req := httptest.NewRequest(method, path, bytes.NewBufferString(body))
@@ -76,17 +81,8 @@ func TestSampleLifecycleAndResultGate(t *testing.T) {
 	if got := request("POST", "/samples", `{"serialNumber":"S2","partNumber":"missing"}`, "Technician"); got != http.StatusBadRequest {
 		t.Fatalf("invalid product: %d", got)
 	}
-	if got := request("POST", "/test-results", `{"serialNumber":"S1"}`, "Technician"); got != http.StatusAccepted {
-		t.Fatalf("open result: %d", got)
-	}
 	if got := request("PATCH", "/samples/S1/status", `{"status":"COMPLETED"}`, "Technician"); got != http.StatusOK {
 		t.Fatalf("complete: %d", got)
-	}
-	if got := request("POST", "/test-results", `{"serialNumber":"S1"}`, "Technician"); got != http.StatusConflict {
-		t.Fatalf("closed result: %d", got)
-	}
-	if publisher.calls != 1 {
-		t.Fatalf("published results: %d", publisher.calls)
 	}
 	if got := request("PATCH", "/samples/S1/status", `{"status":"TESTING"}`, "Technician"); got != http.StatusConflict {
 		t.Fatalf("technician reopen: %d", got)

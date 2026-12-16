@@ -33,9 +33,9 @@ decisions belong in `docs/architecture`.
 
 ## Asynchronous intake feedback
 
-- Design rejected-result feedback for browser producers and programmatic
-  producers. Browser input may use a BFF WebSocket hub; programmatic producers
-  need a monitorable outcome queue.
+- Design rejected-result feedback for programmatic producers, such as a
+  monitorable outcome queue. Browser feedback is described in
+  [test-result processing](explanation/test-result-processing.md#submission-and-outcomes).
 
 ## Subscription rules and user experience
 

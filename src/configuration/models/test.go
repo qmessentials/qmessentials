@@ -9,6 +9,7 @@ type Test struct {
 	TestUnitCategory        string    `json:"testUnitCategory"`
 	DocumentationReferences []string  `json:"documentationReferences"`
 	AreModifiersAllowed     bool      `json:"areModifiersAllowed"`
+	AllowedModifiers        []string  `json:"allowedModifiers"`
 	IsActive                bool      `json:"isActive"`
 	CreatedAt               time.Time `json:"createdAt"`
 	UpdatedAt               time.Time `json:"updatedAt"`

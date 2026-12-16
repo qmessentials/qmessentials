@@ -1,8 +1,10 @@
 package repositories
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
+	"slices"
 
 	"github.com/jackc/pgx/v5/pgtype"
 	_ "github.com/jackc/pgx/v5/stdlib"
@@ -13,6 +15,7 @@ type ProductRepository interface {
 	GetByPartNumber(ctx context.Context, partNumber string) (*models.Product, error)
 	GetMetadataByPartNumber(ctx context.Context, partNumber string) (*models.ProductMetadata, error)
 	ListProducts(ctx context.Context, activeOnly bool) ([]models.Product, error)
+	ListActiveTestConfigurations(ctx context.Context, partNumber string) ([]models.ProductTestConfiguration, error)
 }
 
 type ProductRepositoryPG struct {
@@ -139,7 +142,13 @@ func (r *ProductRepositoryPG) getProductTestConfigurations(ctx context.Context, 
 }
 
 func (r *ProductRepositoryPG) getTests(ctx context.Context, testIds []int) ([]models.Test, error) {
-	rows, err := r.db.QueryContext(ctx, "select id, test_name, canonical_test_name, test_unit_category, coalesce(documentation_references, '{}'::text[]) as documentation_references, are_modifiers_allowed, is_active, created_at, updated_at from tests where id = any($1)", testIds)
+	rows, err := r.db.QueryContext(ctx, `select id, test_name, canonical_test_name, test_unit_category, coalesce(documentation_references, '{}'::text[]) as documentation_references, are_modifiers_allowed, is_active, created_at, updated_at,
+			array(
+				select m.modifier from test_allowed_modifiers as m
+				where m.test_id = tests.id and m.is_active and tests.are_modifiers_allowed
+				order by m.modifier
+			) as allowed_modifiers
+		from tests where id = any($1)`, testIds)
 	if err != nil {
 		return nil, err
 	}
@@ -147,7 +156,8 @@ func (r *ProductRepositoryPG) getTests(ctx context.Context, testIds []int) ([]mo
 	var tests []models.Test
 	for rows.Next() {
 		var test models.Test
-		err = rows.Scan(&test.ID, &test.TestName, &test.CanonicalTestName, &test.TestUnitCategory, r.typeMap.SQLScanner(&test.DocumentationReferences), &test.AreModifiersAllowed, &test.IsActive, &test.CreatedAt, &test.UpdatedAt)
+		err = rows.Scan(&test.ID, &test.TestName, &test.CanonicalTestName, &test.TestUnitCategory, r.typeMap.SQLScanner(&test.DocumentationReferences), &test.AreModifiersAllowed, &test.IsActive, &test.CreatedAt, &test.UpdatedAt,
+			r.typeMap.SQLScanner(&test.AllowedModifiers))
 		if err != nil {
 			return nil, err
 		}
@@ -157,4 +167,27 @@ func (r *ProductRepositoryPG) getTests(ctx context.Context, testIds []int) ([]mo
 		return nil, err
 	}
 	return tests, nil
+}
+
+// ListActiveTestConfigurations returns a product's active configurations of
+// active tests. It returns sql.ErrNoRows when the product does not exist.
+func (r *ProductRepositoryPG) ListActiveTestConfigurations(ctx context.Context, partNumber string) ([]models.ProductTestConfiguration, error) {
+	var productID int
+	if err := r.db.QueryRowContext(ctx, "select id from products where part_number = $1", partNumber).Scan(&productID); err != nil {
+		return nil, err
+	}
+	configurations, err := r.getProductTestConfigurations(ctx, productID)
+	if err != nil {
+		return nil, err
+	}
+	active := make([]models.ProductTestConfiguration, 0, len(configurations))
+	for _, configuration := range configurations {
+		if configuration.IsActive && configuration.Test.IsActive {
+			active = append(active, configuration)
+		}
+	}
+	slices.SortFunc(active, func(a, b models.ProductTestConfiguration) int {
+		return cmp.Compare(a.ProductTestSequence, b.ProductTestSequence)
+	})
+	return active, nil
 }
