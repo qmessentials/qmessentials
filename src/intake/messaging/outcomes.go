@@ -84,6 +84,9 @@ type OutcomeReader interface {
 type NatsOutcomes struct {
 	js        jetstream.JetStream
 	publisher Publisher
+	// Prepare, if set, recreates a missing outcome stream before publishing
+	// again.
+	Prepare func(context.Context) error
 }
 
 // NewNatsOutcomes returns outcome storage that sends through publisher and
@@ -98,7 +101,15 @@ func (o *NatsOutcomes) PublishOutcome(ctx context.Context, outcome models.TestRe
 	if err != nil {
 		return fmt.Errorf("encode outcome: %w", err)
 	}
-	return o.publisher.Publish(ctx, outcomeSubject(outcome.SubmittedBy), data)
+	subject := outcomeSubject(outcome.SubmittedBy)
+	err = o.publisher.Publish(ctx, subject, data)
+	if o.Prepare == nil || !errors.Is(err, jetstream.ErrNoStreamResponse) {
+		return err
+	}
+	if err = o.Prepare(ctx); err != nil {
+		return err
+	}
+	return o.publisher.Publish(ctx, subject, data)
 }
 
 // Read implements OutcomeReader.

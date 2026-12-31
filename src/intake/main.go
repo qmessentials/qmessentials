@@ -53,6 +53,12 @@ func main() {
 	sampleRepo := repositories.NewSampleRepositoryPG(db)
 	testResultRepo := repositories.NewTestResultRepositoryPG(db)
 
+	streamSettings, err := messaging.ParseStreamSettings(os.Getenv)
+	if err != nil {
+		slog.Error("invalid stream settings", "error", err)
+		os.Exit(1)
+	}
+
 	natsURL := os.Getenv("NATS_URL")
 	if natsURL == "" {
 		natsURL = nats.DefaultURL
@@ -75,8 +81,10 @@ func main() {
 		os.Exit(1)
 	}
 
+	streams := messaging.NewStreams(js, streamSettings)
 	publisher := messaging.NewNatsPublisher(js)
 	outcomes := messaging.NewNatsOutcomes(js, publisher)
+	outcomes.Prepare = streams.Ensure
 	apiSharedSecret := mustGetEnv("API_SHARED_SECRET")
 	configurationClient := clients.NewConfigurationClientHTTP(&http.Client{Timeout: 3 * time.Second},
 		mustGetEnv("CONFIG_URL"), apiSharedSecret)
@@ -86,6 +94,7 @@ func main() {
 		messaging.NewNatsSubmissionQueue(publisher), outcomes, new(os.Getenv("HASH_KEY")))
 
 	subscriber := messaging.NewNatsSubscriber(js, nc)
+	subscriber.Prepare = streams.Ensure
 	nc.SetDisconnectErrHandler(func(_ *nats.Conn, err error) { subscriber.Interrupt(err) })
 	nc.SetReconnectHandler(func(_ *nats.Conn) { slog.Info("NATS connection restored") })
 	testResultConsumer := consumers.NewTestResultConsumer(subscriber, testResultService, outcomes)
