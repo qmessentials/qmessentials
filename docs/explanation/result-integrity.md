@@ -3,7 +3,7 @@
 QMEssentials protects recorded results at a strength chosen for each
 single-tenant deployment. The
 [integrity decision](../architecture/0007-protect-recorded-results-with-versioned-digests-and-a-chain.md)
-defines the digest format, result chain, verification, key handling, and
+sets the digest approach, result chain, verification, key handling, and
 response to a break. It describes intended behavior; the code and migrations
 show what is implemented.
 
