@@ -31,6 +31,14 @@ The API gateway listens on `http://localhost:8080`.
 PostgreSQL is exposed to the host on port `5433`,
 and NATS exposes its client and monitoring ports on `4222` and `8222` respectively.
 
+Intake's `/health` endpoint is a readiness check: it returns 503 while the
+test-result consumer is unavailable and 200 after consumption resumes.
+`/live` is a liveness check and remains healthy during a NATS outage.
+Use `/health` for traffic routing and `/live` for restart probes on other
+orchestrators. Intake retries NATS connections indefinitely. If NATS is
+connected but the consumer cannot be restored for two minutes, Intake exits;
+Compose restarts it through `restart: on-failure`.
+
 ## Start the web application
 
 Install its dependencies once:

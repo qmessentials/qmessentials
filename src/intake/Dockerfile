@@ -43,6 +43,6 @@ ENV PORT=8082
 
 # Command to run the executable
 HEALTHCHECK --interval=30s --timeout=3s \
-  CMD wget --no-verbose --tries=1 --spider http://localhost:${PORT}/health || exit 1
+  CMD wget --no-verbose --tries=1 --spider http://localhost:${PORT}/live || exit 1
 
 CMD ["./main"]

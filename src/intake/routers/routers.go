@@ -10,17 +10,24 @@ import (
 	"github.com/qmessentials/qmessentials/intake/services"
 )
 
-// Setup builds Intake's HTTP routes. Every route but the health check requires
+// Setup builds Intake's HTTP routes. Health and liveness do not require
 // the shared secret.
-func Setup(samples *services.SampleService, results *services.TestResultService, apiSharedSecret string) *gin.Engine {
+func Setup(samples *services.SampleService, results *services.TestResultService, apiSharedSecret string, consuming func() bool) *gin.Engine {
 	r := gin.New()
 	r.Use(middleware.Logging())
 	r.Use(gin.Recovery())
 
 	r.GET("/health", func(c *gin.Context) {
+		if !consuming() {
+			c.JSON(http.StatusServiceUnavailable, gin.H{"status": "DOWN"})
+			return
+		}
 		c.JSON(http.StatusOK, gin.H{
 			"status": "UP",
 		})
+	})
+	r.GET("/live", func(c *gin.Context) {
+		c.JSON(http.StatusOK, gin.H{"status": "UP"})
 	})
 
 	r.Use(middleware.SharedSecret(apiSharedSecret))
