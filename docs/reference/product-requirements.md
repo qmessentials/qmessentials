@@ -74,7 +74,7 @@ in a separate environment, such as a Kubernetes namespace.
   failure quarantines samples known to be affected; an unattributable gap
   halts new result intake. The
   [integrity decision](../architecture/0007-protect-recorded-results-with-versioned-digests-and-a-chain.md)
-  defines the format, key handling, and recovery policy.
+  explains the architecture choices and their limits.
 - When HMAC is configured, Intake must use one active key supplied through
   environment-appropriate secret management and retain historical verification
   keys for records written before rotation.
