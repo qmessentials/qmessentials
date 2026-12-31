@@ -118,6 +118,8 @@ services:
       DB_USER: "${INTAKE_DB_USER:-postgres}"
       DB_PASSWORD: "${INTAKE_DB_PASSWORD:-postgres}"
       CONFIG_URL: "http://configuration:8081"
+      HASH_KEY: "${HASH_KEY:-}"
+      HASH_RETIRED_KEYS: "${HASH_RETIRED_KEYS:-}"
       NATS_URL: "${NATS_URL:-nats://nats:4222}"
       TEST_RESULTS_MAX_BYTES: "${TEST_RESULTS_MAX_BYTES:-}"
       TEST_OUTCOMES_MAX_BYTES: "${TEST_OUTCOMES_MAX_BYTES:-}"

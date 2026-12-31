@@ -18,13 +18,12 @@ test('a row is pending until its own outcome arrives', () => {
     assert.equal(rowState(key, [], [waiting], [outcome('a', 'accepted')]).status, 'accepted')
 })
 
-test('a stored result wins over later rejections, unless voided', () => {
-    const stored = {canonicalTestName: 'width', modifiers: ['left', 'top'], testResult: 2, voidedAt: null} as TestResult
+test('a stored result wins over later rejections', () => {
+    const stored = {canonicalTestName: 'width', modifiers: ['left', 'top'], testResult: 2} as TestResult
     assert.equal(rowState(key, [stored], [], [outcome('b', 'rejected')]).status, 'accepted')
-    assert.equal(rowState(key, [{...stored, voidedAt: new Date()}], [], []).status, 'empty')
 })
 
 test('results for other modifiers do not fill the row', () => {
-    const other = {canonicalTestName: 'width', modifiers: ['top'], testResult: 2, voidedAt: null} as TestResult
+    const other = {canonicalTestName: 'width', modifiers: ['top'], testResult: 2} as TestResult
     assert.equal(rowState(key, [other], [], []).status, 'empty')
 })

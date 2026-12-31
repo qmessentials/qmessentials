@@ -158,7 +158,7 @@ structure and types. These rows are the product's queryable-field catalog.
 | `status`                   | text                     | Current sample state             |
 | `voided_by`, `voided_at`   | text, timestamp with time zone | Acting Quality Manager and time; null unless voided |
 | `void_reason`, `void_comment` | text                  | Required reason and optional comment when voided |
-| `digest_algorithm`, `digest_value` | text             | Digest of identity, product, status, and void details |
+| `hash_value`               | text                     | Versioned digest of identity, product, status, and void details |
 | `created_at`, `updated_at` | timestamp with time zone | Audit timestamps                 |
 
 Voiding sets the sample status to `INVALIDATED`, fills the void columns, and
@@ -178,7 +178,7 @@ effective-results projection without changing them.
 | `unit`, `decimal_places`, `min_value`, `max_value`                 | measurement fields                       | Interpretation snapshot                                |
 | `result_comment`                                                   | text                                     | Optional comment                                       |
 | `created_at`                                                       | timestamp with time zone                 | User-facing order                                      |
-| `digest_algorithm`, `digest_value`                                 | text                                     | Digest of canonical JSON using HMAC-SHA-256 or SHA-256 |
+| `hash_value`                                                       | text                                     | Versioned digest of canonical JSON; never empty        |
 
 Rows are authoritative and are never updated or deleted. Intake inserts and
 reads them directly; message replay is reserved for recovery. Current-state

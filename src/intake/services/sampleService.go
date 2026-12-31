@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 
 	"github.com/qmessentials/qmessentials/intake/clients"
+	"github.com/qmessentials/qmessentials/intake/digest"
 	"github.com/qmessentials/qmessentials/intake/models"
 	"github.com/qmessentials/qmessentials/intake/models/auth"
 	"github.com/qmessentials/qmessentials/intake/repositories"
@@ -30,12 +32,13 @@ var (
 type SampleService struct {
 	samples       repositories.SampleRepository
 	configuration clients.ConfigurationClient
+	keys          digest.Keys
 }
 
-// NewSampleService returns a sample service.
+// NewSampleService returns a sample service that verifies results with keys.
 func NewSampleService(samples repositories.SampleRepository,
-	configuration clients.ConfigurationClient) *SampleService {
-	return &SampleService{samples: samples, configuration: configuration}
+	configuration clients.ConfigurationClient, keys digest.Keys) *SampleService {
+	return &SampleService{samples: samples, configuration: configuration, keys: keys}
 }
 
 // List returns all samples without their test results.
@@ -43,9 +46,22 @@ func (s *SampleService) List(ctx context.Context) ([]models.Sample, error) {
 	return s.samples.Get(ctx)
 }
 
-// Get returns a sample and its test results, or ErrSampleNotFound.
+// Get returns a sample and its test results, or ErrSampleNotFound. Each result
+// says whether it passed verification.
 func (s *SampleService) Get(ctx context.Context, serialNumber string) (*models.Sample, error) {
-	return s.samples.GetBySerialNumber(ctx, serialNumber)
+	sample, err := s.samples.GetBySerialNumber(ctx, serialNumber)
+	if err != nil || sample.TestResults == nil {
+		return sample, err
+	}
+	results := *sample.TestResults
+	for i := range results {
+		status := s.keys.VerifyTestResult(results[i])
+		results[i].Integrity = string(status)
+		if status != digest.Verified {
+			slog.Warn("test result failed verification", "resultId", results[i].ID, "integrity", status)
+		}
+	}
+	return sample, nil
 }
 
 // Register creates a sample of an existing product, available for testing.

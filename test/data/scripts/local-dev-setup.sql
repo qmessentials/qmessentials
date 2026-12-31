@@ -648,3 +648,31 @@ from p, t;
 insert into samples (serial_number, part_number, status) values (
     'KETST-000001-001', 'KE-TST-TC00001', 'TESTING'
 );
+
+-- =============================================================================
+-- SAMPLE RESULTS
+-- SQL cannot compute a digest, so these are stored as unsigned. `just seed-data`
+-- signs them after loading this script.
+-- =============================================================================
+
+insert into test_results
+(
+    serial_number, part_number, canonical_test_name, modifiers, test_result, unit,
+    decimal_places, min_value, max_value, hash_value, submitted_by
+)
+select
+    'KETST-000001-001',
+    p.part_number,
+    t.canonical_test_name,
+    '{}'::text [],
+    v.test_result,
+    c.unit,
+    c.decimal_places,
+    c.min_value,
+    c.max_value,
+    'unsigned',
+    'seed-technician'
+from (values ('width', 295.2), ('height', 184.7)) as v (canonical_test_name, test_result)
+inner join tests as t on v.canonical_test_name = t.canonical_test_name
+inner join product_test_configurations as c on t.id = c.test_id and c.specific_modifiers is null
+inner join products as p on c.product_id = p.id and p.part_number = 'KE-TST-TC00001';

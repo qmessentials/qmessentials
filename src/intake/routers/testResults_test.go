@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/qmessentials/qmessentials/intake/digest"
 	"github.com/qmessentials/qmessentials/intake/messaging"
 	"github.com/qmessentials/qmessentials/intake/models"
 	"github.com/qmessentials/qmessentials/intake/services"
@@ -22,8 +23,8 @@ func (q *captureQueue) Enqueue(_ context.Context, submission models.TestResultSu
 }
 
 func newRouter(samples *sampleStore, queue *captureQueue, outcomes *outcomeStore) http.Handler {
-	return Setup(services.NewSampleService(samples, productLookup{}),
-		services.NewTestResultService(samples, nil, productLookup{}, queue, outcomes, nil), "secret", func() bool { return true })
+	return Setup(services.NewSampleService(samples, productLookup{}, digest.Keys{}),
+		services.NewTestResultService(samples, nil, productLookup{}, queue, outcomes, digest.Keys{}), "secret", func() bool { return true })
 }
 
 type outcomeStore struct {
@@ -125,7 +126,7 @@ func (fullQueue) Enqueue(context.Context, models.TestResultSubmission) error {
 }
 
 func TestSubmitTestResultToFullQueue(t *testing.T) {
-	router := Setup(nil, services.NewTestResultService(nil, nil, nil, fullQueue{}, nil, nil), "secret",
+	router := Setup(nil, services.NewTestResultService(nil, nil, nil, fullQueue{}, nil, digest.Keys{}), "secret",
 		func() bool { return true })
 	response := serve(t, router, "POST", "/test-results",
 		`{"submissionId":"0192f0c4-0000-7000-8000-000000000001","serialNumber":"S1","canonicalTestName":"width","testResult":1}`,

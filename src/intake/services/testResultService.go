@@ -2,18 +2,17 @@ package services
 
 import (
 	"context"
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"math"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/qmessentials/qmessentials/intake/clients"
+	"github.com/qmessentials/qmessentials/intake/digest"
 	"github.com/qmessentials/qmessentials/intake/messaging"
 	"github.com/qmessentials/qmessentials/intake/models"
 	"github.com/qmessentials/qmessentials/intake/models/auth"
@@ -39,21 +38,21 @@ type TestResultService struct {
 	configuration clients.ConfigurationClient
 	queue         messaging.SubmissionQueue
 	outcomes      messaging.OutcomeReader
-	hashKey       *string
+	keys          digest.Keys
 }
 
-// NewTestResultService returns a test result service. A nil hashKey produces
-// unkeyed digests.
+// NewTestResultService returns a test result service that signs and verifies
+// results with keys.
 func NewTestResultService(samples repositories.SampleRepository, results repositories.TestResultRepository,
 	configuration clients.ConfigurationClient, queue messaging.SubmissionQueue,
-	outcomes messaging.OutcomeReader, hashKey *string) *TestResultService {
+	outcomes messaging.OutcomeReader, keys digest.Keys) *TestResultService {
 	return &TestResultService{
 		samples:       samples,
 		results:       results,
 		configuration: configuration,
 		queue:         queue,
 		outcomes:      outcomes,
-		hashKey:       hashKey,
+		keys:          keys,
 	}
 }
 
@@ -123,7 +122,16 @@ func (s *TestResultService) Record(ctx context.Context, submission models.TestRe
 		return Rejection(fmt.Sprintf("Value has too many decimal places (maximum %d)", matched.DecimalPlaces))
 	}
 
+	// Identity and times are set here so that the digest can cover them.
+	id, err := uuid.NewV7()
+	if err != nil {
+		return fmt.Errorf("create result ID: %w", err)
+	}
+	now := time.Now().UTC().Truncate(time.Microsecond)
 	result := models.TestResult{
+		ID:                id,
+		CreatedAt:         now,
+		UpdatedAt:         now,
 		SerialNumber:      sample.SerialNumber,
 		PartNumber:        sample.PartNumber,
 		CanonicalTestName: matched.Test.CanonicalTestName,
@@ -136,12 +144,9 @@ func (s *TestResultService) Record(ctx context.Context, submission models.TestRe
 		SubmittedBy:       &submission.SubmittedBy,
 		SubmissionID:      &submission.SubmissionID,
 	}
-	// The digest covers the stored record, before the database assigns identity and timestamps.
-	canonical, err := json.Marshal(result)
-	if err != nil {
-		return fmt.Errorf("encode test result: %w", err)
+	if result.HashValue, err = s.keys.SignTestResult(result); err != nil {
+		return fmt.Errorf("sign test result: %w", err)
 	}
-	result.HashValue = hashPayload(canonical, s.hashKey)
 
 	_, err = s.results.Add(ctx, &result)
 	switch {
@@ -167,6 +172,10 @@ func (s *TestResultService) alreadyRecorded(ctx context.Context, submission mode
 	}
 	if err != nil {
 		return false, fmt.Errorf("get submission: %w", err)
+	}
+	if status := s.keys.VerifyTestResult(*existing); status != digest.Verified {
+		slog.Warn("test result failed verification", "resultId", existing.ID, "integrity", status)
+		return false, Rejection("The result recorded for this submission failed its integrity check")
 	}
 	if existing.SerialNumber != submission.SerialNumber ||
 		existing.CanonicalTestName != submission.CanonicalTestName ||
@@ -221,14 +230,4 @@ func NormalizeModifiers(modifiers []string) []string {
 func hasPrecision(value float64, decimalPlaces int) bool {
 	scaled := value * math.Pow(10, float64(decimalPlaces))
 	return math.Abs(scaled-math.Round(scaled)) <= 1e-9*math.Max(1, math.Abs(scaled))
-}
-
-func hashPayload(data []byte, key *string) string {
-	if key == nil {
-		sum := sha256.Sum256(data)
-		return hex.EncodeToString(sum[:])
-	}
-	mac := hmac.New(sha256.New, []byte(*key))
-	mac.Write(data)
-	return hex.EncodeToString(mac.Sum(nil))
 }

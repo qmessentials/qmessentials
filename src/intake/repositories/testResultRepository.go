@@ -20,9 +20,9 @@ var (
 	ErrTestResultNotFound  = errors.New("test result not found")
 )
 
-// TestResultRepository stores test results.
+// TestResultRepository stores test results. It does not verify digests.
 type TestResultRepository interface {
-	// Add saves a result if its sample is in TESTING. It returns ErrSampleNotFound,
+	// Add saves a result, including its identity and times, if its sample is in TESTING. It returns ErrSampleNotFound,
 	// ErrSampleNotTesting, ErrDuplicateResult, or ErrDuplicateSubmission otherwise.
 	Add(ctx context.Context, item *models.TestResult) (uuid.UUID, error)
 	// GetOne returns a result by identity, or ErrTestResultNotFound.
@@ -42,9 +42,9 @@ func NewTestResultRepositoryPG(db *pgxpool.Pool) *TestResultRepositoryPG {
 	return &TestResultRepositoryPG{db}
 }
 
-const selectTestResult = `select id, serial_number, part_number, canonical_test_name, modifiers, test_result, unit,
-	decimal_places, min_value, max_value, hash_value, submitted_by, submission_id, voided_at, voided_by,
-	voided_reason, void_comment, created_at, updated_at from test_results`
+const selectTestResult = `select id, serial_number, part_number, canonical_test_name,
+	coalesce(modifiers, '{}'::text[]), test_result, unit, decimal_places, min_value, max_value, hash_value,
+	submitted_by, submission_id, created_at, updated_at from test_results`
 
 // GetOne implements TestResultRepository.
 func (r *TestResultRepositoryPG) GetOne(ctx context.Context, id uuid.UUID) (*models.TestResult, error) {
@@ -72,10 +72,6 @@ func scanTestResult(row pgx.Row) (*models.TestResult, error) {
 		&result.HashValue,
 		&result.SubmittedBy,
 		&result.SubmissionID,
-		&result.VoidedAt,
-		&result.VoidedBy,
-		&result.VoidedReason,
-		&result.VoidComment,
 		&result.CreatedAt,
 		&result.UpdatedAt,
 	)
@@ -110,8 +106,8 @@ func (r *TestResultRepositoryPG) Add(ctx context.Context, item *models.TestResul
 	err = tx.QueryRow(ctx,
 		`insert into test_results
 		(serial_number, part_number, canonical_test_name, modifiers, test_result, unit, decimal_places, min_value, max_value,
-			hash_value, submitted_by, submission_id)
-		values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+			hash_value, submitted_by, submission_id, id, created_at, updated_at)
+		values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
 		returning id`,
 		item.SerialNumber,
 		item.PartNumber,
@@ -125,6 +121,9 @@ func (r *TestResultRepositoryPG) Add(ctx context.Context, item *models.TestResul
 		item.HashValue,
 		item.SubmittedBy,
 		item.SubmissionID,
+		item.ID,
+		item.CreatedAt,
+		item.UpdatedAt,
 	).Scan(&id)
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
@@ -143,4 +142,45 @@ func (r *TestResultRepositoryPG) Add(ctx context.Context, item *models.TestResul
 		return uuid.Nil, err
 	}
 	return id, nil
+}
+
+// RewriteDigests replaces the digest of every result for which rewrite returns
+// true, all in one transaction, and returns how many it replaced. It serves
+// maintenance commands: Intake itself never changes a stored result.
+func (r *TestResultRepositoryPG) RewriteDigests(ctx context.Context,
+	rewrite func(models.TestResult) (string, bool, error)) (int, error) {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback(ctx)
+	rows, err := tx.Query(ctx, selectTestResult+` for update`)
+	if err != nil {
+		return 0, err
+	}
+	results, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (models.TestResult, error) {
+		result, err := scanTestResult(row)
+		if err != nil {
+			return models.TestResult{}, err
+		}
+		return *result, nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	count := 0
+	for _, result := range results {
+		digest, replace, err := rewrite(result)
+		if err != nil {
+			return 0, err
+		}
+		if !replace {
+			continue
+		}
+		if _, err = tx.Exec(ctx, `update test_results set hash_value = $2 where id = $1`, result.ID, digest); err != nil {
+			return 0, err
+		}
+		count++
+	}
+	return count, tx.Commit(ctx)
 }

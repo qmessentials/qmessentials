@@ -102,6 +102,25 @@ The auth stream uses `AUTH_DB_*` settings when present and otherwise
 shares the configuration database connection. See
 [Manage user credentials](manage-user-credentials.md) for account setup.
 
+## Load development data
+
+With the services running, load the seed products, tests, a sample, and its
+results:
+
+```sh
+just seed-data
+```
+
+SQL cannot compute result digests, so the script stores its results as
+unsigned and the command then signs them. It uses `HASH_KEY` from `.env`,
+the same key Compose gives Intake. `just digest-results` runs only the
+signing step.
+
+To start over, `just reset-data` deletes every local Compose volume, including
+users and NATS data, then rebuilds, migrates, and seeds. A database created
+before Intake's migrations were combined into one needs this once, because it
+would otherwise skip the new file.
+
 ## Lint SQL
 
 Create a virtual environment and install the development dependency:
