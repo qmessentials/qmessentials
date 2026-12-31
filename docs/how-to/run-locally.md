@@ -35,6 +35,28 @@ so queued submissions and retained outcomes survive NATS container recreation.
 NATS needs persistent storage on other platforms too. On Kubernetes, use a
 StatefulSet with a PersistentVolumeClaim for JetStream's storage directory.
 
+### NATS streams
+
+Intake owns the `TEST_RESULTS` and `TEST_OUTCOMES` streams. It creates them
+when it connects to NATS, and applies its current settings to existing ones,
+so no separate setup step is needed on any platform. Set these in `.env`,
+or in Intake's environment, to change the limits:
+
+| Variable                  | Default              | Meaning                                |
+| ------------------------- | -------------------- | -------------------------------------- |
+| `TEST_RESULTS_MAX_BYTES`  | `268435456` (256 MiB) | Size of the queue of submissions       |
+| `TEST_OUTCOMES_MAX_BYTES` | `67108864` (64 MiB)   | Size of the retained outcomes          |
+| `TEST_OUTCOMES_MAX_AGE`   | `10m`                 | How long an outcome is retained        |
+
+A change takes effect when Intake restarts. Queued submissions never expire.
+A full queue refuses new submissions and keeps those it has, including when
+its limit is lowered below its current size. A full outcome stream discards
+the oldest outcomes, and lowering either outcome limit discards those beyond it.
+NATS reserves both byte limits from its JetStream storage. If they do not fit,
+Intake cannot configure the streams, so it reports not ready and exits after
+two minutes. Intake also leaves other stream settings, such as the number of
+replicas, as an operator set them.
+
 Intake's `/health` endpoint is a readiness check: it returns 503 while the
 test-result consumer is unavailable and 200 after consumption resumes.
 `/live` is a liveness check and remains healthy during a NATS outage.

@@ -32,6 +32,9 @@ The producer supplies an identifier for the submission,
 the sample, test, modifiers, and value.
 Intake adds the submitting user,
 and rejects only malformed requests immediately.
+Queued submissions wait, without expiring, until they are decided.
+When the queue is full, Intake refuses new submissions
+rather than discard any it has received.
 
 The consumer decides everything that depends on stored data.
 It takes the unit, precision, and specification limits
@@ -45,9 +48,10 @@ be recognized rather than rejected as a duplicate.
 
 Each decision produces an outcome: accepted, rejected, or failed,
 with a reason for the latter two.
-Outcomes are retained for a limited time, grouped by submitting user.
+Outcomes are a short buffer for live feedback, grouped by submitting user:
+they are retained for about ten minutes by default.
 The browser receives them as server-sent events through the API gateway,
-and a reconnecting browser resumes where it stopped.
+and a browser reconnecting within that time resumes where it stopped.
 Saved results, not outcomes, are the authoritative record.
 
 The stream only needs to carry messages from server to browser,

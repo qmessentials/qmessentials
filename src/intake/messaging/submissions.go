@@ -3,8 +3,11 @@ package messaging
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"strings"
 
+	"github.com/nats-io/nats.go/jetstream"
 	"github.com/qmessentials/qmessentials/intake/models"
 )
 
@@ -13,6 +16,14 @@ const (
 	SubmissionStream  = "TEST_RESULTS"
 	SubmissionSubject = "test-results"
 )
+
+// ErrSubmissionQueueFull means the queue has reached its limit and did not
+// accept the submission.
+var ErrSubmissionQueueFull = errors.New("submission queue is full")
+
+// The server reports a full stream as a failure to store, told apart from
+// other failures only by its description.
+const jsErrCodeStreamStoreFailed jetstream.ErrorCode = 10077
 
 // SubmissionQueue holds test result submissions until they are decided.
 type SubmissionQueue interface {
@@ -36,5 +47,11 @@ func (q *NatsSubmissionQueue) Enqueue(ctx context.Context, submission models.Tes
 	if err != nil {
 		return fmt.Errorf("encode submission: %w", err)
 	}
-	return q.publisher.Publish(ctx, SubmissionSubject, data)
+	err = q.publisher.Publish(ctx, SubmissionSubject, data)
+	var apiErr *jetstream.APIError
+	if errors.As(err, &apiErr) && apiErr.ErrorCode == jsErrCodeStreamStoreFailed &&
+		strings.Contains(apiErr.Description, "maximum bytes exceeded") {
+		return fmt.Errorf("%w: %w", ErrSubmissionQueueFull, err)
+	}
+	return err
 }

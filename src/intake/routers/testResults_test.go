@@ -3,6 +3,7 @@ package routers
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -114,5 +115,22 @@ func TestStreamOutcomes(t *testing.T) {
 	}
 	if got := serve(t, router, "GET", "/test-result-outcomes", "", "Quality Manager").Code; got != http.StatusForbidden {
 		t.Fatalf("manager stream: %d", got)
+	}
+}
+
+type fullQueue struct{}
+
+func (fullQueue) Enqueue(context.Context, models.TestResultSubmission) error {
+	return fmt.Errorf("%w: from the server", messaging.ErrSubmissionQueueFull)
+}
+
+func TestSubmitTestResultToFullQueue(t *testing.T) {
+	router := Setup(nil, services.NewTestResultService(nil, nil, nil, fullQueue{}, nil, nil), "secret",
+		func() bool { return true })
+	response := serve(t, router, "POST", "/test-results",
+		`{"submissionId":"0192f0c4-0000-7000-8000-000000000001","serialNumber":"S1","canonicalTestName":"width","testResult":1}`,
+		"Technician")
+	if response.Code != http.StatusServiceUnavailable || !strings.Contains(response.Body.String(), "queue is full") {
+		t.Fatalf("full queue: %d %s", response.Code, response.Body)
 	}
 }

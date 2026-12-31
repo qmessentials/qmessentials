@@ -33,6 +33,9 @@ type Subscriber interface {
 
 // NatsSubscriber is a Subscriber backed by a durable JetStream consumer.
 type NatsSubscriber struct {
+	// Prepare, if set, runs before each attempt to consume, so that a stream
+	// lost with the server's data is restored.
+	Prepare     func(context.Context) error
 	js          jetstream.JetStream
 	conn        *nats.Conn
 	ready       atomic.Bool
@@ -142,6 +145,12 @@ func (s *NatsSubscriber) run(ctx context.Context, stream, subject string, handle
 
 func (s *NatsSubscriber) consume(ctx context.Context, stream, subject string, handler Handler) error {
 	setupCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	if s.Prepare != nil {
+		if err := s.Prepare(setupCtx); err != nil {
+			cancel()
+			return err
+		}
+	}
 	consumer, err := s.js.CreateOrUpdateConsumer(setupCtx, stream, jetstream.ConsumerConfig{
 		Durable:       "workers",
 		FilterSubject: subject,
