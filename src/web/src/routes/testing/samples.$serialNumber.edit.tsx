@@ -1,7 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { sampleMutations, testResultMutations } from "@/lib/intake/mutations.ts";
+import { newSubmissionId, sampleMutations, testResultMutations } from "@/lib/intake/mutations.ts";
 import { sampleQueries } from "@/lib/intake/queries.ts";
+import { useTestResultOutcomes } from "@/lib/intake/streams.ts";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field.tsx";
 import { Input } from "@/components/ui/input.tsx";
 import {
@@ -11,18 +12,46 @@ import {
   SelectItem,
   SelectContent,
 } from "@/components/ui/select.tsx";
-import { useState, useMemo } from "react";
+import { useState, useCallback } from "react";
+import { rowState, testKey } from "./-rowState.ts";
 import { productQueries } from "@/lib/configuration/queries.ts";
-import { Test } from "@/lib/configuration/types.ts";
-import { Sample } from "@/lib/intake/types.ts";
+import { ProductTestConfiguration } from "@/lib/configuration/types.ts";
+import { Sample, SubmitTestResultInput, TestResultOutcome } from "@/lib/intake/types.ts";
 import { Button } from "@/components/ui/button.tsx";
 
 export const Route = createFileRoute("/testing/samples/$serialNumber/edit")({
-  component: EditSample,
+  component: EditSampleRoute,
 });
 
-function EditSample() {
+function EditSampleRoute() {
   const { serialNumber } = Route.useParams();
+  return <EditSample key={serialNumber} serialNumber={serialNumber} />;
+}
+
+const statusStyles = {
+  accepted: "bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-100",
+  pending: "bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-100",
+  rejected: "bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-100",
+  failed: "bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-100",
+};
+
+const statusLabels = { accepted: "Accepted", pending: "Pending", rejected: "Rejected", failed: "Failed" };
+
+function StatusBadge({ status }: { status: keyof typeof statusStyles }) {
+  return (
+    <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${statusStyles[status]}`}>
+      {statusLabels[status]}
+    </span>
+  );
+}
+
+function testLabel(configurations: ProductTestConfiguration[], outcome: TestResultOutcome) {
+  const name = configurations.find(c => c.test.canonicalTestName === outcome.canonicalTestName)?.test.testName
+    ?? outcome.canonicalTestName;
+  return outcome.modifiers.length > 0 ? `${name} (${outcome.modifiers.join(", ")})` : name;
+}
+
+function EditSample({ serialNumber }: { serialNumber: string }) {
 
   const { data: sample } = useQuery(sampleQueries.sample(serialNumber));
   const { data: product } = useQuery({
@@ -39,89 +68,22 @@ function EditSample() {
       setStatus(null)
     },
   });
+  const [pending, setPending] = useState<SubmitTestResultInput[]>([]);
+  const refreshResults = useCallback(() => {
+    queryClient.invalidateQueries({ queryKey: sampleQueries.sample(serialNumber).queryKey });
+  }, [queryClient, serialNumber]);
+  const { outcomes, connected } = useTestResultOutcomes(serialNumber, refreshResults);
   const { mutate: submitTestResult, error: submitError } = useMutation({
     ...testResultMutations.submit(),
-    onSuccess: (_, variables) => {
-      queryClient.setQueryData<Sample>(
-        sampleQueries.sample(serialNumber).queryKey,
-        (old) =>
-          old && {
-            ...old,
-            testResults: [
-              ...(old.testResults ?? []).filter(
-                (tr) =>
-                  tr.canonicalTestName !== variables.canonicalTestName,
-              ),
-              {
-                id: "",
-                serialNumber: variables.serialNumber,
-                partNumber: variables.partNumber,
-                canonicalTestName: variables.canonicalTestName,
-                modifiers: variables.modifiers,
-                testResult: variables.testResult,
-                unit: variables.unit,
-                decimalPlaces: variables.decimalPlaces,
-                minValue: variables.minValue,
-                maxValue: variables.maxValue,
-                hashValue: "",
-                voidedAt: null,
-                voidedBy: null,
-                voidedReason: null,
-                voidComment: null,
-                createdAt: new Date(),
-                updatedAt: new Date(),
-              },
-            ],
-          },
-      );
-    },
+    // The request itself failed, so no outcome will arrive.
+    onError: (_, variables) =>
+      setPending(current => current.filter(p => p.submissionId !== variables.submissionId)),
   });
 
-  type mergedTest = {
-    partNumber: string;
-    productTestSequence: number;
-    test: Test;
-    specificModifiers: string[];
-    testResult: number | null;
-    unit: string;
-    minValue: number | null;
-    maxValue: number | null;
-    decimalPlaces: number;
-  };
-  const mergedTests = useMemo<mergedTest[]>(() => {
-    if (
-      !product ||
-      !product.productTestConfigurations ||
-      !sample ||
-      !sample.testResults
-    ) {
-      return [];
-    }
-    return product.productTestConfigurations.map((testConfiguration) => {
-      const testResult = sample.testResults!.find(
-        (tr) =>
-          tr.partNumber === sample.partNumber &&
-          tr.canonicalTestName === testConfiguration.test.canonicalTestName,
-      );
-      return {
-        partNumber: product.partNumber,
-        productTestSequence: testConfiguration.productTestSequence,
-        test: testConfiguration.test,
-        specificModifiers: testConfiguration.specificModifiers,
-        testResult: testResult?.testResult ?? null,
-        unit: testResult?.unit ?? testConfiguration.unit,
-        minValue: testResult?.minValue ?? testConfiguration.minValue,
-        maxValue: testResult?.maxValue ?? testConfiguration.maxValue,
-        decimalPlaces:
-          testResult?.decimalPlaces ?? testConfiguration.decimalPlaces,
-      };
-    });
-  }, [
-    product?.productTestConfigurations,
-    sample?.testResults,
-    sample?.partNumber,
-    product?.partNumber,
-  ]);
+  const configurations = (product?.productTestConfigurations ?? [])
+    .filter(configuration => configuration.isActive && configuration.test.isActive)
+    .sort((a, b) => a.productTestSequence - b.productTestSequence);
+  const results = sample?.testResults ?? [];
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
@@ -164,79 +126,122 @@ function EditSample() {
           {changeStatus.error && <p role="alert" className="text-red-600">{changeStatus.error.message}</p>}
         </form>
       </div>
-      <div className="mt-8 space-y-4">
+      <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
+      <div className="space-y-4">
         {submitError && <p role="alert" className="text-red-600">{submitError.message}</p>}
-        {mergedTests.map((test) => (
-          <div
-            key={test.productTestSequence}
-            className="bg-white dark:bg-gray-800 rounded-md p-4 border border-gray-200 dark:border-gray-700"
-          >
-            <form
-              className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center"
-              onSubmit={(e) => {
-                e.preventDefault();
-                const value = new FormData(e.currentTarget).get("testResult");
-                if (value === null || value === "") return;
-                submitTestResult({
-                  serialNumber: sample!.serialNumber,
-                  partNumber: test.partNumber,
-                  canonicalTestName: test.test.canonicalTestName,
-                  modifiers: test.specificModifiers,
-                  testResult: Number(value),
-                  unit: test.unit,
-                  decimalPlaces: test.decimalPlaces,
-                  minValue: test.minValue,
-                  maxValue: test.maxValue,
-                });
-              }}
+        {sample && configurations.map((test) => {
+          const modifiers = test.specificModifiers ?? [];
+          const key = testKey(test.test.canonicalTestName, modifiers);
+          const state = rowState(key, results, pending, outcomes);
+          // A stored result keeps the specification it was recorded with.
+          const specification = state.status === "accepted" && state.stored ? state.stored : test;
+          const value = state.status === "accepted" || state.status === "pending" ? state.testResult : null;
+          const locked = sample.status !== "TESTING" || value !== null;
+          return (
+            <div
+              key={test.productTestSequence}
+              className="bg-white dark:bg-gray-800 rounded-md p-4 border border-gray-200 dark:border-gray-700"
             >
-              <div className="md:col-span-5 min-w-0">
-                <div className="font-semibold text-gray-900 dark:text-white">
-                  {test.test.testName}
-                  {test.specificModifiers.length > 0 && (
-                    <span className="text-sm font-normal text-gray-500 dark:text-gray-400 ml-2">
-                      ({test.specificModifiers.join(", ")})
-                    </span>
-                  )}
-                </div>
-                <div className="text-sm text-gray-500 dark:text-gray-400 whitespace-nowrap">
-                  <span className="font-medium mr-1">Range:</span>
-                  {test.minValue?.toFixed(test.decimalPlaces) ?? "N/A"} -{" "}
-                  {test.maxValue?.toFixed(test.decimalPlaces) ?? "N/A"}{" "}
-                  {test.unit}
-                </div>
-              </div>
-              <div className="md:col-span-3">
-                <Input
-                  type="number"
-                  placeholder="Result"
-                  name="testResult"
-                  defaultValue={test.testResult ?? ""}
-                  step={
-                    test.decimalPlaces > 0
-                      ? 1 / Math.pow(10, test.decimalPlaces)
-                      : "1"
-                  }
-                  className="h-9 w-full"
-                  disabled={sample?.status !== "TESTING" || test.testResult !== null}
-                />
-              </div>
-              <div className="md:col-span-2">
-                <span className="text-sm text-gray-500 dark:text-gray-400 truncate block">
-                  {test.unit}
-                </span>
-              </div>
-              <Button
-                type="submit"
-                size="sm"
-                className="w-full md:w-auto md:col-span-2 md:justify-self-end"
-                disabled={sample?.status !== "TESTING" || test.testResult !== null}
+              <form
+                className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const entered = new FormData(e.currentTarget).get("testResult");
+                  if (entered === null || entered === "") return;
+                  const submission = {
+                    submissionId: newSubmissionId(),
+                    serialNumber: sample.serialNumber,
+                    canonicalTestName: test.test.canonicalTestName,
+                    modifiers,
+                    testResult: Number(entered),
+                  };
+                  setPending(current => [...current, submission]);
+                  submitTestResult(submission);
+                }}
               >
-                Submit
-              </Button>
-            </form>
-          </div>
-        ))}
+                <div className="md:col-span-5 min-w-0">
+                  <div className="font-semibold text-gray-900 dark:text-white">
+                    {test.test.testName}
+                    {modifiers.length > 0 && (
+                      <span className="text-sm font-normal text-gray-500 dark:text-gray-400 ml-2">
+                        ({modifiers.join(", ")})
+                      </span>
+                    )}
+                    {state.status !== "empty" && (
+                      <a href="#submission-results" className="ml-2 align-middle">
+                        <StatusBadge status={state.status} />
+                      </a>
+                    )}
+                  </div>
+                  <div className="text-sm text-gray-500 dark:text-gray-400 whitespace-nowrap">
+                    <span className="font-medium mr-1">Range:</span>
+                    {specification.minValue?.toFixed(specification.decimalPlaces) ?? "N/A"} -{" "}
+                    {specification.maxValue?.toFixed(specification.decimalPlaces) ?? "N/A"}{" "}
+                    {specification.unit}
+                  </div>
+                </div>
+                <div className="md:col-span-3">
+                  <Input
+                    key={value ?? "entry"}
+                    type="number"
+                    placeholder="Result"
+                    name="testResult"
+                    defaultValue={value ?? ""}
+                    step={
+                      specification.decimalPlaces > 0
+                        ? 1 / Math.pow(10, specification.decimalPlaces)
+                        : "1"
+                    }
+                    className="h-9 w-full"
+                    disabled={locked}
+                  />
+                </div>
+                <div className="md:col-span-2">
+                  <span className="text-sm text-gray-500 dark:text-gray-400 truncate block">
+                    {specification.unit}
+                  </span>
+                </div>
+                <Button
+                  type="submit"
+                  size="sm"
+                  className="w-full md:w-auto md:col-span-2 md:justify-self-end"
+                  disabled={locked}
+                >
+                  Submit
+                </Button>
+              </form>
+            </div>
+          );
+        })}
+      </div>
+      <aside
+        id="submission-results"
+        aria-labelledby="submission-results-title"
+        className="bg-white dark:bg-gray-800 rounded-md p-4 border border-gray-200 dark:border-gray-700 lg:sticky lg:top-4"
+      >
+        <h2 id="submission-results-title" className="font-semibold text-gray-900 dark:text-white">
+          Submission results
+        </h2>
+        {!connected && <p role="status" className="mt-2 text-sm text-amber-700">Reconnecting…</p>}
+        {submitError && <p role="alert" className="mt-2 text-sm text-red-600">{submitError.message}</p>}
+        {outcomes.length === 0 && <p className="mt-2 text-sm text-gray-500">No results yet.</p>}
+        <ul aria-live="polite" className="mt-2 divide-y divide-gray-200 dark:divide-gray-700">
+          {[...outcomes].reverse().map(outcome => (
+            <li key={outcome.submissionId} className="py-2 text-sm">
+              <div className="flex items-start justify-between gap-2">
+                <span className="text-gray-900 dark:text-white">
+                  {testLabel(configurations, outcome)}: {outcome.testResult}
+                </span>
+                <StatusBadge status={outcome.status} />
+              </div>
+              {outcome.reason && <p className="text-red-600">{outcome.reason}</p>}
+              <time className="text-xs text-gray-500" dateTime={outcome.occurredAt}>
+                {new Date(outcome.occurredAt).toLocaleString()}
+              </time>
+            </li>
+          ))}
+        </ul>
+      </aside>
       </div>
     </div>
   );

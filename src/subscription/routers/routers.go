@@ -1,4 +1,3 @@
-// Package routers provides routing services for the HTTP server.
 package routers
 
 import (

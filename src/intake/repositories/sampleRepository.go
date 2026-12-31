@@ -1,4 +1,3 @@
-// Package repositories provides database access
 package repositories
 
 import (
@@ -12,25 +11,37 @@ import (
 	"github.com/qmessentials/qmessentials/intake/models"
 )
 
+// SampleRepository stores samples.
 type SampleRepository interface {
+	// Get returns all samples without their test results.
 	Get(ctx context.Context) ([]models.Sample, error)
+	// GetBySerialNumber returns a sample and its test results, or ErrSampleNotFound.
 	GetBySerialNumber(ctx context.Context, serialNumber string) (*models.Sample, error)
+	// Create adds a sample in TESTING, or returns ErrDuplicateSerial.
 	Create(ctx context.Context, serialNumber, partNumber string) (*models.Sample, error)
+	// Transition changes status only if the sample is still in from, and otherwise
+	// returns ErrTransitionConflict. It does not decide whether the change is allowed.
 	Transition(ctx context.Context, serialNumber, from, to string) (*models.Sample, error)
 }
 
-var ErrSampleNotFound = errors.New("sample not found")
-var ErrDuplicateSerial = errors.New("serial number already exists")
-var ErrTransitionConflict = errors.New("sample status has changed")
+// Errors returned by a SampleRepository.
+var (
+	ErrSampleNotFound     = errors.New("sample not found")
+	ErrDuplicateSerial    = errors.New("serial number already exists")
+	ErrTransitionConflict = errors.New("sample status has changed")
+)
 
+// SampleRepositoryPG is a SampleRepository backed by PostgreSQL.
 type SampleRepositoryPG struct {
 	db *pgxpool.Pool
 }
 
+// NewSampleRepositoryPG returns a repository using db.
 func NewSampleRepositoryPG(db *pgxpool.Pool) *SampleRepositoryPG {
 	return &SampleRepositoryPG{db}
 }
 
+// Get implements SampleRepository.
 func (r *SampleRepositoryPG) Get(ctx context.Context) ([]models.Sample, error) {
 	results := make([]models.Sample, 0)
 	rows, err := r.db.Query(ctx, "select id, serial_number, part_number, status, created_at, updated_at from samples")
@@ -50,6 +61,7 @@ func (r *SampleRepositoryPG) Get(ctx context.Context) ([]models.Sample, error) {
 	return results, rows.Err()
 }
 
+// GetBySerialNumber implements SampleRepository.
 func (r *SampleRepositoryPG) GetBySerialNumber(ctx context.Context, serialNumber string) (*models.Sample, error) {
 	sample, err := r.getSampleBySerialNumber(ctx, serialNumber)
 	if err != nil {
@@ -76,6 +88,7 @@ func (r *SampleRepositoryPG) getSampleBySerialNumber(ctx context.Context, serial
 	return &sample, nil
 }
 
+// Create implements SampleRepository.
 func (r *SampleRepositoryPG) Create(ctx context.Context, serialNumber, partNumber string) (*models.Sample, error) {
 	var sample models.Sample
 	err := r.db.QueryRow(ctx, `insert into samples (serial_number, part_number, status)
@@ -88,6 +101,7 @@ func (r *SampleRepositoryPG) Create(ctx context.Context, serialNumber, partNumbe
 	return &sample, err
 }
 
+// Transition implements SampleRepository.
 func (r *SampleRepositoryPG) Transition(ctx context.Context, serialNumber, from, to string) (*models.Sample, error) {
 	var sample models.Sample
 	err := r.db.QueryRow(ctx, `update samples set status = $3, updated_at = now()
@@ -102,7 +116,7 @@ func (r *SampleRepositoryPG) Transition(ctx context.Context, serialNumber, from,
 
 func (r *SampleRepositoryPG) getTestResultsForSample(ctx context.Context, serialNumber string) ([]models.TestResult, error) {
 	results := make([]models.TestResult, 0)
-	rows, err := r.db.Query(ctx, "select id, serial_number, part_number, canonical_test_name, coalesce(modifiers, '{}'::text[]), test_result, unit, decimal_places, min_value, max_value, hash_value, voided_at, voided_by, voided_reason, void_comment, created_at, updated_at from test_results where serial_number = $1", serialNumber)
+	rows, err := r.db.Query(ctx, "select id, serial_number, part_number, canonical_test_name, coalesce(modifiers, '{}'::text[]), test_result, unit, decimal_places, min_value, max_value, hash_value, submitted_by, submission_id, voided_at, voided_by, voided_reason, void_comment, created_at, updated_at from test_results where serial_number = $1", serialNumber)
 	if err != nil {
 		slog.Error("failed to query test results", "error", err)
 		return nil, err
@@ -114,7 +128,7 @@ func (r *SampleRepositoryPG) getTestResultsForSample(ctx context.Context, serial
 			&result.ID, &result.SerialNumber, &result.PartNumber, &result.CanonicalTestName,
 			&result.Modifiers,
 			&result.TestResult, &result.Unit, &result.DecimalPlaces, &result.MinValue, &result.MaxValue,
-			&result.HashValue, &result.VoidedAt, &result.VoidedBy, &result.VoidedReason, &result.VoidComment,
+			&result.HashValue, &result.SubmittedBy, &result.SubmissionID, &result.VoidedAt, &result.VoidedBy, &result.VoidedReason, &result.VoidComment,
 			&result.CreatedAt, &result.UpdatedAt,
 		); err != nil {
 			slog.Error("failed to scan test result row", "error", err)

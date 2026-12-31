@@ -1,4 +1,3 @@
-// Package routers provides routing services for the HTTP server.
 package routers
 
 import (
@@ -35,6 +34,20 @@ func Setup(productRepo repositories.ProductRepository, apiSharedSecret string) *
 			return
 		}
 		c.JSON(http.StatusOK, metadata)
+	})
+
+	internal.GET("/products/:partNumber/test-configurations", func(c *gin.Context) {
+		configurations, err := productRepo.ListActiveTestConfigurations(c.Request.Context(), c.Param("partNumber"))
+		if err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				c.AbortWithStatusJSON(http.StatusNotFound, gin.H{"error": "Product not found"})
+				return
+			}
+			_ = c.Error(err)
+			c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch test configurations"})
+			return
+		}
+		c.JSON(http.StatusOK, configurations)
 	})
 
 	authorized := internal.Group("/")

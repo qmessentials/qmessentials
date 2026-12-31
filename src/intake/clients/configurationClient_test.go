@@ -1,4 +1,4 @@
-package services
+package clients
 
 import (
 	"context"
@@ -33,7 +33,7 @@ func TestGetProductMetadata(t *testing.T) {
 		}`), nil
 	})}
 
-	service := NewConfigurationServiceHTTP(client, "http://configuration:8081/", "secret")
+	service := NewConfigurationClientHTTP(client, "http://configuration:8081/", "secret")
 	metadata, err := service.GetProductMetadata(context.Background(), "KE-TST-HE01")
 
 	if err != nil {
@@ -52,7 +52,7 @@ func TestGetProductMetadataRejectsUnsuccessfulResponse(t *testing.T) {
 		return configurationResponse(http.StatusNotFound, ""), nil
 	})}
 
-	service := NewConfigurationServiceHTTP(client, "http://configuration:8081", "secret")
+	service := NewConfigurationClientHTTP(client, "http://configuration:8081", "secret")
 	if _, err := service.GetProductMetadata(context.Background(), "missing"); err == nil {
 		t.Fatal("expected an error")
 	}
