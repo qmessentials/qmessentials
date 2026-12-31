@@ -74,7 +74,7 @@ func main() {
 	publisher := messaging.NewNatsPublisher(js)
 	outcomes := messaging.NewNatsOutcomes(js, publisher)
 	apiSharedSecret := mustGetEnv("API_SHARED_SECRET")
-	configurationClient := clients.NewConfigurationClientHTTP(&http.Client{Timeout: 10 * time.Second},
+	configurationClient := clients.NewConfigurationClientHTTP(&http.Client{Timeout: 3 * time.Second},
 		mustGetEnv("CONFIG_URL"), apiSharedSecret)
 
 	sampleService := services.NewSampleService(sampleRepo, configurationClient)

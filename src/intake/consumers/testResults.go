@@ -14,6 +14,10 @@ import (
 	"github.com/qmessentials/qmessentials/intake/services"
 )
 
+// Limits one attempt, so that an unresponsive dependency does not leave the
+// submitter waiting.
+const attemptTimeout = 5 * time.Second
+
 const temporaryFailureReason = "The result could not be processed. Submit it again."
 
 // TestResultConsumer processes queued test result submissions.
@@ -44,7 +48,10 @@ func (c *TestResultConsumer) handle(ctx context.Context, data []byte, lastAttemp
 		return messaging.NewUnmarshalError(errors.New("submission is incomplete"))
 	}
 
-	err := c.results.Record(ctx, submission)
+	// The outcome is published with ctx, which outlives a timed-out attempt.
+	attempt, cancel := context.WithTimeout(ctx, attemptTimeout)
+	defer cancel()
+	err := c.results.Record(attempt, submission)
 	var rejected services.Rejection
 	switch {
 	case err == nil:

@@ -37,7 +37,8 @@ The consumer decides everything that depends on stored data.
 It takes the unit, precision, and specification limits
 from the configuration service, not from the producer.
 A rejection is final and saves nothing.
-Temporary failures are retried,
+Temporary failures are retried only briefly,
+because the producer is waiting,
 and a failure is reported when retries run out.
 The submission identifier lets a redelivered submission
 be recognized rather than rejected as a duplicate.

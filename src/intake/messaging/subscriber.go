@@ -38,9 +38,15 @@ func NewNatsSubscriber(js jetstream.JetStream) *NatsSubscriber {
 	return &NatsSubscriber{js: js}
 }
 
-const maxDeliveries = 5
+const (
+	maxDeliveries = 3
+	// How long a delivery may go unanswered before it is sent again. It must
+	// exceed the time a handler can take, so that attempts do not overlap.
+	ackWait = 30 * time.Second
+)
 
-var retryDelays = []time.Duration{5 * time.Second, 30 * time.Second, 2 * time.Minute, 10 * time.Minute}
+// Retries are few and quick because submitters are waiting for the outcome.
+var retryDelays = []time.Duration{time.Second, 3 * time.Second}
 
 // Subscribe implements Subscriber.
 func (s *NatsSubscriber) Subscribe(ctx context.Context, stream string, subject string, handler Handler) error {
@@ -49,13 +55,15 @@ func (s *NatsSubscriber) Subscribe(ctx context.Context, stream string, subject s
 		FilterSubject: subject,
 		AckPolicy:     jetstream.AckExplicitPolicy,
 		MaxDeliver:    maxDeliveries,
-		BackOff:       retryDelays,
+		AckWait:       ackWait,
 	})
 	if err != nil {
 		return err
 	}
 
-	iter, err := consumer.Messages()
+	// Fetching one at a time keeps the acknowledgement wait from running while
+	// a message waits its turn.
+	iter, err := consumer.Messages(jetstream.PullMaxMessages(1))
 	if err != nil {
 		return err
 	}
