@@ -66,13 +66,13 @@ update statistical state atomically, and emit match events.
 Subscription management coordinates notification delivery from those events.
 
 When a sample is voided, Intake publishes a `sample-history-invalidated` event
-to NATS with the sample identity. Consumers reload its authoritative history,
+to NATS with the sample identity. Consumers reload its authoritative results,
 exclude all of its readings, and rebuild affected derived state.
 
 Messages have stable identities,
 and consumers are idempotent because JetStream delivery can be repeated.
 Rebuildable processing state
-can be reconstructed from retained events or authoritative result history.
+can be reconstructed from retained events or authoritative results.
 
 ## Persistence and deployment
 
