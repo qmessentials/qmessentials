@@ -37,10 +37,7 @@ export interface TestResult {
     hashValue: string
     submittedBy: string | null
     submissionId: string | null
-    voidedAt: Date | null
-    voidedBy: string | null
-    voidedReason: string | null
-    voidComment: string | null
     createdAt: Date
     updatedAt: Date
+    integrity?: 'verified' | 'missing' | 'mismatched' | 'unverifiable'
 }

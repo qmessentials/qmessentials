@@ -22,12 +22,11 @@ type TestResult struct {
 	SubmittedBy       *string    `json:"submittedBy"`
 	SubmissionID      *uuid.UUID `json:"submissionId"`
 	HashValue         string     `json:"hashValue"`
-	VoidedAt          *time.Time `json:"voidedAt"`
-	VoidedBy          *string    `json:"voidedBy"`
-	VoidedReason      *string    `json:"voidedReason"`
-	VoidComment       *string    `json:"voidComment"`
 	CreatedAt         time.Time  `json:"createdAt"`
 	UpdatedAt         time.Time  `json:"updatedAt"`
+	// Integrity is what verifying HashValue found. It is set on reads that
+	// report it, and is not stored.
+	Integrity string `json:"integrity,omitempty"`
 }
 
 // TestResultSubmission is a proposed TestResult awaiting validation. It carries

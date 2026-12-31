@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/qmessentials/qmessentials/intake/digest"
 	"github.com/qmessentials/qmessentials/intake/messaging"
 	"github.com/qmessentials/qmessentials/intake/models"
 	"github.com/qmessentials/qmessentials/intake/repositories"
@@ -22,7 +23,10 @@ func (r results) GetBySubmissionID(context.Context, uuid.UUID) (*models.TestResu
 	if r.err != nil {
 		return nil, r.err
 	}
-	return &models.TestResult{SerialNumber: "S1", CanonicalTestName: "width", TestResult: 1}, nil
+	result := models.TestResult{SerialNumber: "S1", CanonicalTestName: "width", TestResult: 1}
+	var err error
+	result.HashValue, err = digest.Keys{}.SignTestResult(result)
+	return &result, err
 }
 
 type published struct{ outcomes []models.TestResultOutcome }
@@ -37,7 +41,7 @@ const queued = `{"submissionId":"0192f0c4-0000-7000-8000-000000000001","serialNu
 
 func consume(err error, data string, lastAttempt bool) (*published, error) {
 	outcomes := &published{}
-	service := services.NewTestResultService(nil, results{err: err}, nil, nil, nil, nil)
+	service := services.NewTestResultService(nil, results{err: err}, nil, nil, nil, digest.Keys{})
 	consumer := NewTestResultConsumer(nil, service, outcomes)
 	return outcomes, consumer.handle(context.Background(), []byte(data), lastAttempt)
 }

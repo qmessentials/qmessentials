@@ -15,6 +15,7 @@ import (
 	"github.com/nats-io/nats.go/jetstream"
 	"github.com/qmessentials/qmessentials/intake/clients"
 	"github.com/qmessentials/qmessentials/intake/consumers"
+	"github.com/qmessentials/qmessentials/intake/digest"
 	"github.com/qmessentials/qmessentials/intake/messaging"
 	"github.com/qmessentials/qmessentials/intake/repositories"
 	"github.com/qmessentials/qmessentials/intake/routers"
@@ -89,9 +90,11 @@ func main() {
 	configurationClient := clients.NewConfigurationClientHTTP(&http.Client{Timeout: 3 * time.Second},
 		mustGetEnv("CONFIG_URL"), apiSharedSecret)
 
-	sampleService := services.NewSampleService(sampleRepo, configurationClient)
+	keys := digest.ParseKeys(os.Getenv)
+	slog.Info("result digests", "keyed", keys.Keyed())
+	sampleService := services.NewSampleService(sampleRepo, configurationClient, keys)
 	testResultService := services.NewTestResultService(sampleRepo, testResultRepo, configurationClient,
-		messaging.NewNatsSubmissionQueue(publisher), outcomes, new(os.Getenv("HASH_KEY")))
+		messaging.NewNatsSubmissionQueue(publisher), outcomes, keys)
 
 	subscriber := messaging.NewNatsSubscriber(js, nc)
 	subscriber.Prepare = streams.Ensure

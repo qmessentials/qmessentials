@@ -17,7 +17,7 @@ export function rowState(
     pending: SubmitTestResultInput[],
     outcomes: TestResultOutcome[],
 ): RowState {
-    const stored = results.find(r => !r.voidedAt && testKey(r.canonicalTestName, r.modifiers) === key)
+    const stored = results.find(r => testKey(r.canonicalTestName, r.modifiers) === key)
     if (stored) return {status: 'accepted', testResult: stored.testResult, stored}
 
     const mine = outcomes.filter(o => testKey(o.canonicalTestName, o.modifiers) === key)

@@ -61,3 +61,26 @@ lint-sql:
 
 fix-sql:
     sqlfluff fix $(git ls-files '*.sql')
+
+# Load the development seed data and give its results digests.
+seed-data:
+    docker compose exec -T postgres psql -q -v ON_ERROR_STOP=1 --single-transaction \
+        -U "${INTAKE_DB_USER:-postgres}" -d "${INTAKE_DB_NAME:-qmessentials}" \
+        < test/data/scripts/local-dev-setup.sql
+    just digest-results
+
+# Sign results stored without a digest, such as seed data.
+[working-directory("src/intake")]
+digest-results *args:
+    DB_HOST=localhost DB_PORT="${DIGEST_DB_PORT:-5433}" \
+    DB_USER="${INTAKE_DB_USER:-postgres}" DB_PASSWORD="${INTAKE_DB_PASSWORD:-postgres}" \
+    DB_NAME="${INTAKE_DB_NAME:-qmessentials}" \
+    go run ./cmd/digest {{args}}
+
+# Delete all local data, then rebuild, migrate and seed the database.
+[confirm("This deletes every local Compose volume. Continue?")]
+reset-data:
+    docker compose down -v
+    docker compose up -d --build --wait intake
+    just seed-data
+    docker compose up -d --build

@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/qmessentials/qmessentials/intake/clients"
+	"github.com/qmessentials/qmessentials/intake/digest"
 	"github.com/qmessentials/qmessentials/intake/models"
 	"github.com/qmessentials/qmessentials/intake/models/configuration"
 	"github.com/qmessentials/qmessentials/intake/repositories"
@@ -70,11 +71,13 @@ func submission(serial, test string, value float64, modifiers ...string) models.
 
 func newService(status string, results *consumerResults, configurationError error) *TestResultService {
 	return NewTestResultService(consumerSamples{status: status}, results,
-		consumerConfiguration{err: configurationError}, nil, nil, nil)
+		consumerConfiguration{err: configurationError}, nil, nil, digest.Keys{})
 }
 
 func TestRecordDecisions(t *testing.T) {
-	stored := &models.TestResult{SerialNumber: "S1", CanonicalTestName: "depth", TestResult: 1.25}
+	stored := signed(t, models.TestResult{SerialNumber: "S1", CanonicalTestName: "depth", TestResult: 1.25})
+	tampered := *stored
+	tampered.TestResult = 2
 	cases := []struct {
 		name    string
 		input   models.TestResultSubmission
@@ -103,6 +106,9 @@ func TestRecordDecisions(t *testing.T) {
 			reason:  "A result is already recorded for this test"},
 		{name: "redelivery", input: submission("S1", "depth", 1.25), status: "COMPLETED",
 			results: consumerResults{existing: stored}},
+		{name: "redelivery of a changed record", input: submission("S1", "depth", 2),
+			results: consumerResults{existing: &tampered},
+			reason:  "The result recorded for this submission failed its integrity check"},
 		{name: "reused submission id", input: submission("S1", "depth", 2),
 			results: consumerResults{existing: stored},
 			reason:  "Submission ID was already used for a different result"},
@@ -144,5 +150,54 @@ func TestRecordReportsTemporaryFailures(t *testing.T) {
 	var rejected Rejection
 	if err == nil || errors.As(err, &rejected) {
 		t.Fatalf("expected a temporary error, got %v", err)
+	}
+}
+
+func signed(t *testing.T, result models.TestResult) *models.TestResult {
+	t.Helper()
+	var err error
+	if result.HashValue, err = (digest.Keys{}).SignTestResult(result); err != nil {
+		t.Fatal(err)
+	}
+	return &result
+}
+
+func TestRecordSignsTheStoredResult(t *testing.T) {
+	results := &consumerResults{}
+	if err := newService("TESTING", results, nil).Record(context.Background(), submission("S1", "depth", 1)); err != nil {
+		t.Fatal(err)
+	}
+	added := results.added[0]
+	if added.ID.Version() != 7 || added.CreatedAt.IsZero() || !added.UpdatedAt.Equal(added.CreatedAt) {
+		t.Fatalf("identity and times: %+v", added)
+	}
+	if status := (digest.Keys{}).VerifyTestResult(added); status != digest.Verified {
+		t.Fatalf("integrity: %s", status)
+	}
+}
+
+type storedSample struct {
+	repositories.SampleRepository
+	results []models.TestResult
+}
+
+func (s storedSample) GetBySerialNumber(context.Context, string) (*models.Sample, error) {
+	return &models.Sample{SerialNumber: "S1", TestResults: &s.results}, nil
+}
+
+func TestGetSampleReportsIntegrity(t *testing.T) {
+	good := *signed(t, models.TestResult{SerialNumber: "S1", TestResult: 1})
+	changed, unsigned := good, good
+	changed.TestResult = 2
+	unsigned.HashValue = digest.Unsigned
+	samples := NewSampleService(storedSample{results: []models.TestResult{good, changed, unsigned}}, nil, digest.Keys{})
+	sample, err := samples.Get(context.Background(), "S1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []digest.Status{digest.Verified, digest.Mismatched, digest.Missing} {
+		if got := (*sample.TestResults)[i].Integrity; got != string(want) {
+			t.Errorf("result %d: %q, want %q", i, got, want)
+		}
 	}
 }

@@ -179,6 +179,11 @@ function EditSample({ serialNumber }: { serialNumber: string }) {
                     {specification.maxValue?.toFixed(specification.decimalPlaces) ?? "N/A"}{" "}
                     {specification.unit}
                   </div>
+                  {state.status === "accepted" && state.stored && state.stored.integrity !== "verified" && (
+                    <p role="alert" className="text-sm text-red-600">
+                      This stored result failed its integrity check.
+                    </p>
+                  )}
                 </div>
                 <div className="md:col-span-3">
                   <Input
