@@ -30,6 +30,10 @@ and the backend services defined in `docker-compose.yml`.
 The API gateway listens on `http://localhost:8080`.
 PostgreSQL is exposed to the host on port `5433`,
 and NATS exposes its client and monitoring ports on `4222` and `8222` respectively.
+Compose mounts the `nats-data` volume at JetStream's storage directory,
+so queued submissions and retained outcomes survive NATS container recreation.
+NATS needs persistent storage on other platforms too. On Kubernetes, use a
+StatefulSet with a PersistentVolumeClaim for JetStream's storage directory.
 
 Intake's `/health` endpoint is a readiness check: it returns 503 while the
 test-result consumer is unavailable and 200 after consumption resumes.
