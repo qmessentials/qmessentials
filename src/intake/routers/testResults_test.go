@@ -28,10 +28,10 @@ func newRouter(samples *sampleStore, queue *captureQueue, outcomes *outcomeStore
 type outcomeStore struct {
 	outcomes []messaging.StoredOutcome
 	userID   string
-	after    uint64
+	after    messaging.Position
 }
 
-func (s *outcomeStore) Read(_ context.Context, userID string, after uint64) (<-chan messaging.StoredOutcome, error) {
+func (s *outcomeStore) Read(_ context.Context, userID string, after messaging.Position) (<-chan messaging.StoredOutcome, error) {
 	s.userID, s.after = userID, after
 	ch := make(chan messaging.StoredOutcome, len(s.outcomes))
 	for _, outcome := range s.outcomes {
@@ -89,7 +89,7 @@ func TestSubmitTestResult(t *testing.T) {
 }
 
 func storedOutcome(sequence uint64, serialNumber, status string) messaging.StoredOutcome {
-	return messaging.StoredOutcome{Sequence: sequence, Outcome: models.TestResultOutcome{
+	return messaging.StoredOutcome{Position: messaging.Position{Stream: 5, Sequence: sequence}, Outcome: models.TestResultOutcome{
 		TestResultSubmission: models.TestResultSubmission{SerialNumber: serialNumber}, Status: status,
 	}}
 }
@@ -101,15 +101,15 @@ func TestStreamOutcomes(t *testing.T) {
 	}}
 	router := newRouter(&sampleStore{}, &captureQueue{}, store)
 
-	response := serve(t, router, "GET", "/test-result-outcomes?serialNumber=S1", "", "Technician", "Last-Event-ID", "7")
+	response := serve(t, router, "GET", "/test-result-outcomes?serialNumber=S1", "", "Technician", "Last-Event-ID", "5-7")
 	body := response.Body.String()
 	if response.Header().Get("Content-Type") != "text/event-stream" {
 		t.Fatalf("content type: %s", response.Header().Get("Content-Type"))
 	}
-	if store.userID != "tech" || store.after != 7 {
-		t.Fatalf("read user %q after %d", store.userID, store.after)
+	if store.userID != "tech" || store.after != (messaging.Position{Stream: 5, Sequence: 7}) {
+		t.Fatalf("read user %q after %v", store.userID, store.after)
 	}
-	if !strings.Contains(body, "id: 8\ndata: {") || strings.Contains(body, "S2") {
+	if !strings.Contains(body, "id: 5-8\ndata: {") || strings.Contains(body, "S2") {
 		t.Fatalf("unexpected events: %q", body)
 	}
 	if got := serve(t, router, "GET", "/test-result-outcomes", "", "Quality Manager").Code; got != http.StatusForbidden {

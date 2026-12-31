@@ -79,7 +79,7 @@ func (s *TestResultService) Submit(ctx context.Context, user auth.User,
 
 // Outcomes returns the user's own outcomes after the given stream position.
 func (s *TestResultService) Outcomes(ctx context.Context, user auth.User,
-	after uint64) (<-chan messaging.StoredOutcome, error) {
+	after messaging.Position) (<-chan messaging.StoredOutcome, error) {
 	if !s.CanSubmit(user) {
 		return nil, ErrForbidden
 	}
