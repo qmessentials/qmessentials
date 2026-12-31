@@ -84,8 +84,11 @@ sample identity. New results use the normal incremental result-event path.
 Result timestamps order results for users; calculations do not depend on
 input-event order. Each result and sample record carries a digest
 computed by Intake from deterministic canonical JSON and verified when read.
-When HMAC is configured, the Intake application uses one key from
-environment-appropriate secret management.
+Results also form one verifiable installation-wide chain. When HMAC is
+configured, Intake uses one active key from environment-appropriate secret
+management and retains historical keys for verification. The
+[integrity decision](../architecture/0007-protect-recorded-results-with-versioned-digests-and-a-chain.md)
+defines the format and limits of these protections.
 
 ## Subscriptions
 
