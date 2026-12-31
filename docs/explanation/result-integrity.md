@@ -1,11 +1,10 @@
 # Result integrity
 
-QMEssentials protects recorded results at a strength chosen for each
-single-tenant deployment. The
-[integrity decision](../architecture/0007-protect-recorded-results-with-versioned-digests-and-a-chain.md)
-sets the digest approach, result chain, verification, key handling, and
-response to a break. It describes intended behavior; the code and migrations
-show what is implemented.
+QMEssentials offers configurable protection for recorded results, as decided
+in the
+[integrity ADR](../architecture/0007-offer-configurable-result-integrity-assurance.md).
+This page explains intended mechanisms and their limits. The code and
+migrations show what is implemented.
 
 The levels are cumulative. Restricting Intake's database permissions makes
 results harder to change through that account. Verified SHA-256 digests and
