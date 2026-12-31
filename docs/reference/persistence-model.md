@@ -156,52 +156,41 @@ structure and types. These rows are the product's queryable-field catalog.
 | `serial_number`            | text                     | Unique external identity         |
 | `part_number`              | text                     | Product identity snapshot        |
 | `status`                   | text                     | Current sample state             |
+| `voided_by`, `voided_at`   | text, timestamp with time zone | Acting Quality Manager and time; null unless voided |
+| `void_reason`, `void_comment` | text                  | Required reason and optional comment when voided |
+| `digest_algorithm`, `digest_value` | text             | Digest of identity, product, status, and void details |
 | `created_at`, `updated_at` | timestamp with time zone | Audit timestamps                 |
 
-### `test_result_events`
+Voiding sets the sample status to `INVALIDATED`, fills the void columns, and
+updates the digest. It excludes all of the sample's results from the
+effective-results projection without changing them.
 
-| Column                                                             | Type                                     | Notes                                                            |
-| ------------------------------------------------------------------ | ---------------------------------------- | ---------------------------------------------------------------- |
-| `id`                                                               | UUID                                     | Primary key and event identity                                   |
-| `result_id`                                                        | UUID                                     | Stable identity of the recorded result                            |
-| `serial_number`, `part_number`, `canonical_test_name`, `modifiers` | text, text, text, text array             | Result identity snapshot on a recorded event                     |
-| `submitted_by`                                                     | text                                     | User who submitted the result                                    |
-| `parsing_scheme_version_id`                                      | integer                                  | Version that interpreted the serial number                       |
-| `result_value`, `input_values`                                     | double precision, double precision array | Numeric measurement and original input values                    |
-| `unit`, `decimal_places`, `min_value`, `max_value`                 | measurement fields                       | Interpretation snapshot on a recorded event                      |
-| `result_comment`                                                   | text                                     | Optional comment on a recorded event                              |
-| `occurred_at`                                                      | timestamp with time zone                 | User-facing history order                                        |
-| `digest_algorithm`, `digest_value`                                 | text                                     | Digest of canonical JSON using HMAC-SHA-256 or SHA-256           |
+### `test_results`
 
-Rows are authoritative, append-only history. The current effective-results
-projection is derived from these rows for efficient queries.
+| Column                                                             | Type                                     | Notes                                                  |
+| ------------------------------------------------------------------ | ---------------------------------------- | ------------------------------------------------------ |
+| `id`                                                               | UUID                                     | Primary key                                            |
+| `serial_number`, `part_number`, `canonical_test_name`, `modifiers` | text, text, text, text array             | Result identity snapshot                               |
+| `submitted_by`                                                     | text                                     | User who submitted the result                          |
+| `submission_id`                                                    | UUID                                     | Unique identity of the submission                      |
+| `parsing_scheme_version_id`                                        | integer                                  | Version that interpreted the serial number             |
+| `result_value`, `input_values`                                     | double precision, double precision array | Numeric measurement and original input values          |
+| `unit`, `decimal_places`, `min_value`, `max_value`                 | measurement fields                       | Interpretation snapshot                                |
+| `result_comment`                                                   | text                                     | Optional comment                                       |
+| `created_at`                                                       | timestamp with time zone                 | User-facing order                                      |
+| `digest_algorithm`, `digest_value`                                 | text                                     | Digest of canonical JSON using HMAC-SHA-256 or SHA-256 |
 
-### `sample_void_events`
-
-| Column | Type | Notes |
-| --- | --- | --- |
-| `id` | UUID | Primary key and event identity |
-| `serial_number` | text | Sample being voided |
-| `acting_user` | text | Quality Manager who did not submit any result for the sample |
-| `reason`, `comment` | text | Required reason and optional comment |
-| `occurred_at` | timestamp with time zone | Void timestamp |
-| `digest_algorithm`, `digest_value` | text | Digest of canonical JSON using HMAC-SHA-256 or SHA-256 |
-
-Sample void events are append-only. Voiding sets the sample status to
-`INVALIDATED` and excludes all of its results from the effective-results
-projection without deleting their history.
-
-Intake inserts and reads the authoritative history tables. Sample-history
-queries read those tables directly; message replay is reserved for recovery.
-Current-state projections are derived and can be rebuilt from history.
+Rows are authoritative and are never updated or deleted. Intake inserts and
+reads them directly; message replay is reserved for recovery. Current-state
+projections are derived and can be rebuilt from them.
 
 ### `current_test_results` materialized view
 
-| Column | Source | Notes |
-| --- | --- | --- |
-| result fields | `test_result_events`, `sample_void_events` | One row for each result whose sample has no void event |
+| Column        | Source                    | Notes                                          |
+| ------------- | ------------------------- | ---------------------------------------------- |
+| result fields | `test_results`, `samples` | One row for each result of a non-voided sample |
 
-The view is derived from authoritative history and is not itself authoritative.
+The view is derived and is not itself authoritative.
 
 ## Subscription
 

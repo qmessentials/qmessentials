@@ -20,6 +20,12 @@ unless [Today](#today) says so.
   rather than irrefutable.
   An HMAC key is therefore optional.
 - A full blockchain is not wanted.
+- Voiding updates the sample record, which carries its own digest.
+  Test results are not changed, and there are no separate void events.
+- Accepted limit: someone with database access
+  who restores a sample's earlier values together with its earlier digest
+  can reverse a void undetected, even with a key.
+  The incentive was judged small.
 
 ## Today
 
@@ -39,7 +45,7 @@ unless [Today](#today) says so.
   call for plain SHA-256 when no key is configured.
 
 The requirements already call for verification
-of every result-history and sample-void event.
+of every result and sample record.
 
 ## Proposed levels
 
@@ -74,9 +80,10 @@ then breaks every link after it.
   removing a whole sample would go unnoticed.
 - The digest covers a fixed, versioned set of fields,
   including identity and time.
-- Sample-void events are chained too,
-  or removing one would restore the voided readings.
-  Chained rows are never updated,
+- Samples are protected by their own digests rather than the chain.
+  If a client needs voids that cannot be reversed,
+  voids can also be added to the chain as events.
+- Chained rows are never updated,
   so the `voided_*` columns on `test_results` would likely go.
 
 Starting the chain early matters:
