@@ -257,8 +257,10 @@ services:
 
   nats:
     image: nats:latest
-    command: ["-js", "-m", "8222"]
+    command: ["-js", "-sd", "/data", "-m", "8222"]
     restart: on-failure
+    volumes:
+      - nats-data:/data
     ports:
       - "4222:4222"
       - "6222:6222"
@@ -305,3 +307,4 @@ networks:
 
 volumes:
   postgres-data-v18:
+  nats-data:
