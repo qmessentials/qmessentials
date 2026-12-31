@@ -72,9 +72,7 @@ in a separate environment, such as a Kubernetes namespace.
 - Recorded results must form one verifiable installation-wide chain.
   Intake must also scan the full chain periodically. By default, an integrity
   failure quarantines samples known to be affected; an unattributable gap
-  halts new result intake. The
-  [integrity decision](../architecture/0007-protect-recorded-results-with-versioned-digests-and-a-chain.md)
-  explains the architecture choices and their limits.
+  halts new result intake.
 - When HMAC is configured, Intake must use one active key supplied through
   environment-appropriate secret management and retain historical verification
   keys for records written before rotation.

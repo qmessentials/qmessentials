@@ -87,8 +87,8 @@ computed by Intake from deterministic canonical JSON and verified when read.
 Results also form one verifiable installation-wide chain. When HMAC is
 configured, Intake uses one active key from environment-appropriate secret
 management and retains historical keys for verification. The
-[integrity decision](../architecture/0007-protect-recorded-results-with-versioned-digests-and-a-chain.md)
-explains the approach and limits of these protections.
+[result integrity explanation](../explanation/result-integrity.md)
+describes the intended mechanisms and their limits.
 
 ## Subscriptions
 
