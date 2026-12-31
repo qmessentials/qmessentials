@@ -2,6 +2,7 @@ package routers
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -10,6 +11,28 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/qmessentials/qmessentials/configuration/models"
 )
+
+func healthy(context.Context) error { return nil }
+
+func TestHealthReportsDatabaseAvailability(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		ping func(context.Context) error
+		want int
+	}{
+		{"healthy", healthy, http.StatusOK},
+		{"database down", func(context.Context) error { return errors.New("database down") }, http.StatusServiceUnavailable},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			response := httptest.NewRecorder()
+			Setup(productRepositoryStub{}, "secret", test.ping).ServeHTTP(
+				response, httptest.NewRequest(http.MethodGet, "/health", nil))
+			if response.Code != test.want {
+				t.Fatalf("got %d, want %d", response.Code, test.want)
+			}
+		})
+	}
+}
 
 type productRepositoryStub struct {
 	metadata   *models.ProductMetadata
@@ -46,7 +69,7 @@ func TestListProducts(t *testing.T) {
 			request.Header.Set("X-Internal-Token", "secret")
 			request.Header.Set("X-User-Id", "technician")
 			response := httptest.NewRecorder()
-			Setup(repo, "secret").ServeHTTP(response, request)
+			Setup(repo, "secret", healthy).ServeHTTP(response, request)
 			if response.Code != test.status {
 				t.Fatalf("status: got %d, want %d", response.Code, test.status)
 			}
@@ -86,7 +109,7 @@ func TestGetInternalProductMetadata(t *testing.T) {
 	request.Header.Set("X-Internal-Token", "secret")
 	response := httptest.NewRecorder()
 
-	Setup(repo, "secret").ServeHTTP(response, request)
+	Setup(repo, "secret", healthy).ServeHTTP(response, request)
 
 	if response.Code != http.StatusOK {
 		t.Fatalf("expected status %d, got %d: %s", http.StatusOK, response.Code, response.Body.String())
@@ -101,7 +124,7 @@ func TestInternalProductMetadataRequiresToken(t *testing.T) {
 	request := httptest.NewRequest(http.MethodGet, "/products/KE-TST-HE01/metadata", nil)
 	response := httptest.NewRecorder()
 
-	Setup(productRepositoryStub{}, "secret").ServeHTTP(response, request)
+	Setup(productRepositoryStub{}, "secret", healthy).ServeHTTP(response, request)
 
 	if response.Code != http.StatusUnauthorized {
 		t.Fatalf("expected status %d, got %d", http.StatusUnauthorized, response.Code)
@@ -114,7 +137,7 @@ func TestProductRouteRequiresUserIdentity(t *testing.T) {
 	request.Header.Set("X-Internal-Token", "secret")
 	response := httptest.NewRecorder()
 
-	Setup(productRepositoryStub{}, "secret").ServeHTTP(response, request)
+	Setup(productRepositoryStub{}, "secret", healthy).ServeHTTP(response, request)
 
 	if response.Code != http.StatusUnauthorized {
 		t.Fatalf("expected status %d, got %d", http.StatusUnauthorized, response.Code)
