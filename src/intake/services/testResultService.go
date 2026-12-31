@@ -31,6 +31,11 @@ type Rejection string
 // Error implements error.
 func (r Rejection) Error() string { return string(r) }
 
+// Unavailable means a critical dependency cannot decide new submissions.
+type Unavailable struct{ Reason string }
+
+func (u Unavailable) Error() string { return u.Reason }
+
 // TestResultService accepts test result submissions, decides them, and gives
 // submitters their outcomes.
 type TestResultService struct {
@@ -40,13 +45,14 @@ type TestResultService struct {
 	queue         messaging.SubmissionQueue
 	outcomes      messaging.OutcomeReader
 	hashKey       *string
+	availability  AvailabilityChecker
 }
 
 // NewTestResultService returns a test result service. A nil hashKey produces
 // unkeyed digests.
 func NewTestResultService(samples repositories.SampleRepository, results repositories.TestResultRepository,
 	configuration clients.ConfigurationClient, queue messaging.SubmissionQueue,
-	outcomes messaging.OutcomeReader, hashKey *string) *TestResultService {
+	outcomes messaging.OutcomeReader, hashKey *string, availability AvailabilityChecker) *TestResultService {
 	return &TestResultService{
 		samples:       samples,
 		results:       results,
@@ -54,6 +60,7 @@ func NewTestResultService(samples repositories.SampleRepository, results reposit
 		queue:         queue,
 		outcomes:      outcomes,
 		hashKey:       hashKey,
+		availability:  availability,
 	}
 }
 
@@ -72,6 +79,11 @@ func (s *TestResultService) Submit(ctx context.Context, user auth.User,
 	if submission.SubmissionID == uuid.Nil || strings.TrimSpace(submission.SerialNumber) == "" ||
 		strings.TrimSpace(submission.CanonicalTestName) == "" || submission.TestResult == nil {
 		return ErrIncompleteSubmission
+	}
+	if s.availability != nil {
+		if status := s.availability.Check(ctx); !status.Ready {
+			return Unavailable{Reason: status.Reason}
+		}
 	}
 	submission.SubmittedBy = user.UserID
 	return s.queue.Enqueue(ctx, submission)

@@ -72,7 +72,7 @@ function EditSample({ serialNumber }: { serialNumber: string }) {
   const refreshResults = useCallback(() => {
     queryClient.invalidateQueries({ queryKey: sampleQueries.sample(serialNumber).queryKey });
   }, [queryClient, serialNumber]);
-  const { outcomes, connected } = useTestResultOutcomes(serialNumber, refreshResults);
+  const { outcomes, connected, availability } = useTestResultOutcomes(serialNumber, refreshResults);
   const { mutate: submitTestResult, error: submitError } = useMutation({
     ...testResultMutations.submit(),
     // The request itself failed, so no outcome will arrive.
@@ -84,6 +84,9 @@ function EditSample({ serialNumber }: { serialNumber: string }) {
     .filter(configuration => configuration.isActive && configuration.test.isActive)
     .sort((a, b) => a.productTestSequence - b.productTestSequence);
   const results = sample?.testResults ?? [];
+  const lockReason = !connected
+    ? "Result updates are disconnected"
+    : !availability.ready ? availability.reason ?? "Result processing is unavailable" : null;
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
@@ -128,6 +131,10 @@ function EditSample({ serialNumber }: { serialNumber: string }) {
       </div>
       <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
       <div className="space-y-4">
+        {sample?.status === "TESTING" && lockReason &&
+          <p role="alert" className="rounded-md bg-amber-50 p-3 text-sm text-amber-900">
+            Result entry paused: {lockReason}
+          </p>}
         {submitError && <p role="alert" className="text-red-600">{submitError.message}</p>}
         {sample && configurations.map((test) => {
           const modifiers = test.specificModifiers ?? [];
@@ -136,7 +143,7 @@ function EditSample({ serialNumber }: { serialNumber: string }) {
           // A stored result keeps the specification it was recorded with.
           const specification = state.status === "accepted" && state.stored ? state.stored : test;
           const value = state.status === "accepted" || state.status === "pending" ? state.testResult : null;
-          const locked = sample.status !== "TESTING" || value !== null;
+          const locked = sample.status !== "TESTING" || value !== null || lockReason !== null;
           return (
             <div
               key={test.productTestSequence}
@@ -146,6 +153,7 @@ function EditSample({ serialNumber }: { serialNumber: string }) {
                 className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center"
                 onSubmit={(e) => {
                   e.preventDefault();
+                  if (locked) return;
                   const entered = new FormData(e.currentTarget).get("testResult");
                   if (entered === null || entered === "") return;
                   const submission = {

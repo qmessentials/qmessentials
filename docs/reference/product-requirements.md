@@ -35,6 +35,10 @@ in a separate environment, such as a Kubernetes namespace.
   for testing.
 - Invalid, duplicate, or incomplete submissions
   must be prevented or clearly surfaced.
+- Result entry must pause while Intake cannot reach a critical dependency or
+  deliver submission outcomes, then resume when service recovers. HTTP
+  submissions during an Intake dependency outage must receive 503 without
+  being queued.
 - Recorded results must never be changed or deleted.
 - Results must be retained indefinitely unless an external process
   manages retention.

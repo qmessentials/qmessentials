@@ -37,7 +37,7 @@ const queued = `{"submissionId":"0192f0c4-0000-7000-8000-000000000001","serialNu
 
 func consume(err error, data string, lastAttempt bool) (*published, error) {
 	outcomes := &published{}
-	service := services.NewTestResultService(nil, results{err: err}, nil, nil, nil, nil)
+	service := services.NewTestResultService(nil, results{err: err}, nil, nil, nil, nil, nil)
 	consumer := NewTestResultConsumer(nil, service, outcomes)
 	return outcomes, consumer.handle(context.Background(), []byte(data), lastAttempt)
 }
