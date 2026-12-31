@@ -9,8 +9,9 @@ task:
   is direction, not evidence that a capability is implemented.
 - `docs/reference/product-requirements.md` describes intended product behavior.
 - `docs/architecture/` records accepted architectural decisions.
-- `docs/work-tracker-inbox.md` contains unprioritized follow-up work and open
-  questions; it is not an implementation specification.
+- `docs/work-tracker-inbox.md` holds older follow-up work and open questions
+  not yet moved to work-app. Do not add to it; it is not an implementation
+  specification.
 
 Unless a document explicitly says otherwise, project documentation describes
 the desired future state. Treat code, tests, migrations, and deployment
@@ -70,8 +71,8 @@ If a relevant command cannot be run, state that explicitly in the handoff.
   direction rather than maintaining a feature-by-feature implementation log.
 - Record an accepted, consequential architecture choice as an ADR under
   `docs/architecture`. Use `adr new "Decision title"` when available.
-- Put newly discovered but unprioritized work in
-  `docs/work-tracker-inbox.md`. Do not treat that file as the authoritative
-  backlog, and remove entries after transferring them to the work tracker.
+- Put newly discovered work, including unprioritized work, in work-app (see
+  Work planning), not in `docs/work-tracker-inbox.md`. Remove inbox entries
+  after transferring them to work-app.
 - Avoid copying the same information into multiple documents; link to its
   authoritative location instead.
