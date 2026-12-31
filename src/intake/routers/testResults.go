@@ -5,10 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/qmessentials/qmessentials/intake/messaging"
 	"github.com/qmessentials/qmessentials/intake/models"
 	"github.com/qmessentials/qmessentials/intake/services"
 )
@@ -52,10 +52,7 @@ func streamOutcomes(results *services.TestResultService) gin.HandlerFunc {
 		}
 		serialNumber := c.Query("serialNumber")
 		// An absent or unreadable Last-Event-ID replays everything retained.
-		after, err := strconv.ParseUint(c.GetHeader("Last-Event-ID"), 10, 64)
-		if err != nil {
-			after = 0
-		}
+		after := messaging.ParsePosition(c.GetHeader("Last-Event-ID"))
 		outcomes, err := results.Outcomes(c.Request.Context(), user, after)
 		if err != nil {
 			fail(c, http.StatusInternalServerError, err, "Failed to read outcomes")
@@ -102,7 +99,7 @@ func streamOutcomes(results *services.TestResultService) gin.HandlerFunc {
 					_ = c.Error(err)
 					continue
 				}
-				if !send(fmt.Sprintf("id: %d\ndata: %s\n\n", stored.Sequence, data)) {
+				if !send(fmt.Sprintf("id: %s\ndata: %s\n\n", stored.Position, data)) {
 					return
 				}
 			}
