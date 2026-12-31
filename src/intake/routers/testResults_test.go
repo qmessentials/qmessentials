@@ -22,7 +22,7 @@ func (q *captureQueue) Enqueue(_ context.Context, submission models.TestResultSu
 
 func newRouter(samples *sampleStore, queue *captureQueue, outcomes *outcomeStore) http.Handler {
 	return Setup(services.NewSampleService(samples, productLookup{}),
-		services.NewTestResultService(samples, nil, productLookup{}, queue, outcomes, nil), "secret")
+		services.NewTestResultService(samples, nil, productLookup{}, queue, outcomes, nil), "secret", func() bool { return true })
 }
 
 type outcomeStore struct {

@@ -63,7 +63,11 @@ func main() {
 		os.Exit(1)
 	}
 	defer closeNATS()
-	slog.Info("successfully connected to NATS", "url", natsURL)
+	if nc.IsConnected() {
+		slog.Info("successfully connected to NATS", "url", natsURL)
+	} else {
+		slog.Warn("waiting for NATS", "url", natsURL)
+	}
 
 	js, err := jetstream.New(nc)
 	if err != nil {
@@ -81,13 +85,22 @@ func main() {
 	testResultService := services.NewTestResultService(sampleRepo, testResultRepo, configurationClient,
 		messaging.NewNatsSubmissionQueue(publisher), outcomes, new(os.Getenv("HASH_KEY")))
 
-	testResultConsumer := consumers.NewTestResultConsumer(messaging.NewNatsSubscriber(js), testResultService, outcomes)
+	subscriber := messaging.NewNatsSubscriber(js, nc)
+	nc.SetDisconnectErrHandler(func(_ *nats.Conn, err error) { subscriber.Interrupt(err) })
+	nc.SetReconnectHandler(func(_ *nats.Conn) { slog.Info("NATS connection restored") })
+	testResultConsumer := consumers.NewTestResultConsumer(subscriber, testResultService, outcomes)
 	if err = testResultConsumer.Subscribe(ctx); err != nil {
 		slog.Error("failed to subscribe to NATS queue", "error", err)
 		os.Exit(1)
 	}
+	go func() {
+		if err := <-subscriber.Stalled(); err != nil {
+			slog.Error("exiting Intake because consumption could not be restored", "error", err)
+			os.Exit(1)
+		}
+	}()
 
-	r := routers.Setup(sampleService, testResultService, apiSharedSecret)
+	r := routers.Setup(sampleService, testResultService, apiSharedSecret, subscriber.Ready)
 
 	slog.Info("starting server", "port", port)
 	if err = r.Run(":" + port); err != nil {
@@ -109,7 +122,10 @@ func connectDB(ctx context.Context, dsn string) (*pgxpool.Pool, func(), error) {
 }
 
 func connectNATS(url string) (*nats.Conn, func(), error) {
-	nc, err := nats.Connect(url)
+	nc, err := nats.Connect(url,
+		nats.RetryOnFailedConnect(true),
+		nats.MaxReconnects(-1),
+		nats.ReconnectWait(2*time.Second))
 	if err != nil {
 		return nil, nil, err
 	}
