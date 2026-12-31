@@ -34,12 +34,13 @@ t as (
 
 insert into product_test_configurations
 (
-    product_id, test_id, specific_modifiers, unit, decimal_places,
+    product_id, test_id, product_test_sequence, specific_modifiers, unit, decimal_places,
     min_value, max_value, is_critical
 )
 select
     p.id,
     t.id,
+    1,
     null,
     'millimeters',
     1,
@@ -61,12 +62,13 @@ t as (
 
 insert into product_test_configurations
 (
-    product_id, test_id, specific_modifiers, unit, decimal_places,
+    product_id, test_id, product_test_sequence, specific_modifiers, unit, decimal_places,
     min_value, max_value, is_critical
 )
 select
     p.id,
     t.id,
+    2,
     null,
     'millimeters',
     1,
@@ -88,12 +90,13 @@ t as (
 
 insert into product_test_configurations
 (
-    product_id, test_id, specific_modifiers, unit, decimal_places,
+    product_id, test_id, product_test_sequence, specific_modifiers, unit, decimal_places,
     min_value, max_value, is_critical
 )
 select
     p.id,
     t.id,
+    3,
     array['top', 'bottom', 'left', 'right'],
     'millimeters',
     2,
@@ -115,12 +118,13 @@ t as (
 
 insert into product_test_configurations
 (
-    product_id, test_id, specific_modifiers, unit, decimal_places,
+    product_id, test_id, product_test_sequence, specific_modifiers, unit, decimal_places,
     min_value, max_value, is_critical
 )
 select
     p.id,
     t.id,
+    4,
     null,
     'grams',
     0,
@@ -142,12 +146,13 @@ t as (
 
 insert into product_test_configurations
 (
-    product_id, test_id, specific_modifiers, unit, decimal_places,
+    product_id, test_id, product_test_sequence, specific_modifiers, unit, decimal_places,
     min_value, max_value, is_critical
 )
 select
     p.id,
     t.id,
+    5,
     array['outside'],
     'micrometers ra',
     2,
@@ -169,12 +174,13 @@ t as (
 
 insert into product_test_configurations
 (
-    product_id, test_id, specific_modifiers, unit, decimal_places,
+    product_id, test_id, product_test_sequence, specific_modifiers, unit, decimal_places,
     min_value, max_value, is_critical
 )
 select
     p.id,
     t.id,
+    6,
     array['top'],
     'millimeters',
     2,
@@ -196,12 +202,13 @@ t as (
 
 insert into product_test_configurations
 (
-    product_id, test_id, specific_modifiers, unit, decimal_places,
+    product_id, test_id, product_test_sequence, specific_modifiers, unit, decimal_places,
     min_value, max_value, is_critical
 )
 select
     p.id,
     t.id,
+    7,
     array['top', 'left', 'right'],
     'degrees Celsius',
     1,
@@ -223,12 +230,13 @@ t as (
 
 insert into product_test_configurations
 (
-    product_id, test_id, specific_modifiers, unit, decimal_places,
+    product_id, test_id, product_test_sequence, specific_modifiers, unit, decimal_places,
     min_value, max_value, is_critical
 )
 select
     p.id,
     t.id,
+    8,
     null,
     'newtons',
     1,
@@ -254,12 +262,13 @@ t as (
 
 insert into product_test_configurations
 (
-    product_id, test_id, specific_modifiers, unit, decimal_places,
+    product_id, test_id, product_test_sequence, specific_modifiers, unit, decimal_places,
     min_value, max_value, is_critical
 )
 select
     p.id,
     t.id,
+    1,
     null,
     'millimeters',
     1,
@@ -281,12 +290,13 @@ t as (
 
 insert into product_test_configurations
 (
-    product_id, test_id, specific_modifiers, unit, decimal_places,
+    product_id, test_id, product_test_sequence, specific_modifiers, unit, decimal_places,
     min_value, max_value, is_critical
 )
 select
     p.id,
     t.id,
+    2,
     null,
     'millimeters',
     3,
@@ -308,12 +318,13 @@ t as (
 
 insert into product_test_configurations
 (
-    product_id, test_id, specific_modifiers, unit, decimal_places,
+    product_id, test_id, product_test_sequence, specific_modifiers, unit, decimal_places,
     min_value, max_value, is_critical
 )
 select
     p.id,
     t.id,
+    3,
     null,
     'grams',
     2,
@@ -335,12 +346,13 @@ t as (
 
 insert into product_test_configurations
 (
-    product_id, test_id, specific_modifiers, unit, decimal_places,
+    product_id, test_id, product_test_sequence, specific_modifiers, unit, decimal_places,
     min_value, max_value, is_critical
 )
 select
     p.id,
     t.id,
+    4,
     null,
     'newtons',
     1,
@@ -362,12 +374,13 @@ t as (
 
 insert into product_test_configurations
 (
-    product_id, test_id, specific_modifiers, unit, decimal_places,
+    product_id, test_id, product_test_sequence, specific_modifiers, unit, decimal_places,
     min_value, max_value, is_critical
 )
 select
     p.id,
     t.id,
+    5,
     null,
     'watts',
     0,
@@ -389,12 +402,13 @@ t as (
 
 insert into product_test_configurations
 (
-    product_id, test_id, specific_modifiers, unit, decimal_places,
+    product_id, test_id, product_test_sequence, specific_modifiers, unit, decimal_places,
     min_value, max_value, is_critical
 )
 select
     p.id,
     t.id,
+    6,
     null,
     'degrees Celsius',
     0,
@@ -420,12 +434,13 @@ t as (
 
 insert into product_test_configurations
 (
-    product_id, test_id, specific_modifiers, unit, decimal_places,
+    product_id, test_id, product_test_sequence, specific_modifiers, unit, decimal_places,
     min_value, max_value, is_critical
 )
 select
     p.id,
     t.id,
+    1,
     array['initial', 'residual'],
     'millimeters',
     1,
@@ -447,12 +462,13 @@ t as (
 
 insert into product_test_configurations
 (
-    product_id, test_id, specific_modifiers, unit, decimal_places,
+    product_id, test_id, product_test_sequence, specific_modifiers, unit, decimal_places,
     min_value, max_value, is_critical
 )
 select
     p.id,
     t.id,
+    2,
     null,
     'millimeters',
     1,
@@ -474,12 +490,13 @@ t as (
 
 insert into product_test_configurations
 (
-    product_id, test_id, specific_modifiers, unit, decimal_places,
+    product_id, test_id, product_test_sequence, specific_modifiers, unit, decimal_places,
     min_value, max_value, is_critical
 )
 select
     p.id,
     t.id,
+    3,
     array['push'],
     'newtons',
     1,
@@ -501,12 +518,13 @@ t as (
 
 insert into product_test_configurations
 (
-    product_id, test_id, specific_modifiers, unit, decimal_places,
+    product_id, test_id, product_test_sequence, specific_modifiers, unit, decimal_places,
     min_value, max_value, is_critical
 )
 select
     p.id,
     t.id,
+    4,
     array['pull'],
     'newtons',
     1,
@@ -528,12 +546,13 @@ t as (
 
 insert into product_test_configurations
 (
-    product_id, test_id, specific_modifiers, unit, decimal_places,
+    product_id, test_id, product_test_sequence, specific_modifiers, unit, decimal_places,
     min_value, max_value, is_critical
 )
 select
     p.id,
     t.id,
+    5,
     null,
     'millimeters',
     2,
@@ -555,12 +574,13 @@ t as (
 
 insert into product_test_configurations
 (
-    product_id, test_id, specific_modifiers, unit, decimal_places,
+    product_id, test_id, product_test_sequence, specific_modifiers, unit, decimal_places,
     min_value, max_value, is_critical
 )
 select
     p.id,
     t.id,
+    6,
     array['left', 'right'],
     'newton-meters',
     2,
@@ -582,12 +602,13 @@ t as (
 
 insert into product_test_configurations
 (
-    product_id, test_id, specific_modifiers, unit, decimal_places,
+    product_id, test_id, product_test_sequence, specific_modifiers, unit, decimal_places,
     min_value, max_value, is_critical
 )
 select
     p.id,
     t.id,
+    7,
     null,
     'seconds',
     2,
@@ -609,12 +630,13 @@ t as (
 
 insert into product_test_configurations
 (
-    product_id, test_id, specific_modifiers, unit, decimal_places,
+    product_id, test_id, product_test_sequence, specific_modifiers, unit, decimal_places,
     min_value, max_value, is_critical
 )
 select
     p.id,
     t.id,
+    8,
     null,
     'grams',
     1,

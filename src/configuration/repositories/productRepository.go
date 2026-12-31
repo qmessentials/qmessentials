@@ -142,7 +142,7 @@ func (r *ProductRepositoryPG) getProductTestConfigurations(ctx context.Context, 
 }
 
 func (r *ProductRepositoryPG) getTests(ctx context.Context, testIds []int) ([]models.Test, error) {
-	rows, err := r.db.QueryContext(ctx, `select id, test_name, canonical_test_name, test_unit_category, coalesce(documentation_references, '{}'::text[]) as documentation_references, are_modifiers_allowed, is_active, created_at, updated_at,
+	rows, err := r.db.QueryContext(ctx, `select id, test_name, canonical_test_name, coalesce(test_unit_category, '') as test_unit_category, coalesce(documentation_references, '{}'::text[]) as documentation_references, are_modifiers_allowed, is_active, created_at, updated_at,
 			array(
 				select m.modifier from test_allowed_modifiers as m
 				where m.test_id = tests.id and m.is_active and tests.are_modifiers_allowed
