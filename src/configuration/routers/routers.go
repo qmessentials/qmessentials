@@ -1,6 +1,7 @@
 package routers
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"net/http"
@@ -11,12 +12,17 @@ import (
 	"github.com/qmessentials/qmessentials/configuration/repositories"
 )
 
-func Setup(productRepo repositories.ProductRepository, apiSharedSecret string) *gin.Engine {
+func Setup(productRepo repositories.ProductRepository, apiSharedSecret string, ping func(context.Context) error) *gin.Engine {
 	r := gin.New()
 	r.Use(middleware.Logging())
 	r.Use(gin.Recovery())
 
 	r.GET("/health", func(c *gin.Context) {
+		if err := ping(c.Request.Context()); err != nil {
+			_ = c.Error(err)
+			c.JSON(http.StatusServiceUnavailable, gin.H{"status": "DOWN"})
+			return
+		}
 		c.JSON(http.StatusOK, gin.H{"status": "UP"})
 	})
 

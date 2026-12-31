@@ -70,7 +70,7 @@ func submission(serial, test string, value float64, modifiers ...string) models.
 
 func newService(status string, results *consumerResults, configurationError error) *TestResultService {
 	return NewTestResultService(consumerSamples{status: status}, results,
-		consumerConfiguration{err: configurationError}, nil, nil, nil)
+		consumerConfiguration{err: configurationError}, nil, nil, nil, nil)
 }
 
 func TestRecordDecisions(t *testing.T) {

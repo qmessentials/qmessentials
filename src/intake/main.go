@@ -78,21 +78,23 @@ func main() {
 	publisher := messaging.NewNatsPublisher(js)
 	outcomes := messaging.NewNatsOutcomes(js, publisher)
 	apiSharedSecret := mustGetEnv("API_SHARED_SECRET")
+	configURL := mustGetEnv("CONFIG_URL")
 	configurationClient := clients.NewConfigurationClientHTTP(&http.Client{Timeout: 3 * time.Second},
-		mustGetEnv("CONFIG_URL"), apiSharedSecret)
+		configURL, apiSharedSecret)
 
 	sampleService := services.NewSampleService(sampleRepo, configurationClient)
-	testResultService := services.NewTestResultService(sampleRepo, testResultRepo, configurationClient,
-		messaging.NewNatsSubmissionQueue(publisher), outcomes, new(os.Getenv("HASH_KEY")))
-
 	subscriber := messaging.NewNatsSubscriber(js, nc)
 	nc.SetDisconnectErrHandler(func(_ *nats.Conn, err error) { subscriber.Interrupt(err) })
 	nc.SetReconnectHandler(func(_ *nats.Conn) { slog.Info("NATS connection restored") })
+	availability := services.NewAvailability(db, &http.Client{Timeout: 3 * time.Second}, configURL, subscriber.Ready)
+	testResultService := services.NewTestResultService(sampleRepo, testResultRepo, configurationClient,
+		messaging.NewNatsSubmissionQueue(publisher), outcomes, new(os.Getenv("HASH_KEY")), availability)
 	testResultConsumer := consumers.NewTestResultConsumer(subscriber, testResultService, outcomes)
 	if err = testResultConsumer.Subscribe(ctx); err != nil {
 		slog.Error("failed to subscribe to NATS queue", "error", err)
 		os.Exit(1)
 	}
+	availability.Start(ctx)
 	go func() {
 		if err := <-subscriber.Stalled(); err != nil {
 			slog.Error("exiting Intake because consumption could not be restored", "error", err)
@@ -100,7 +102,7 @@ func main() {
 		}
 	}()
 
-	r := routers.Setup(sampleService, testResultService, apiSharedSecret, subscriber.Ready)
+	r := routers.Setup(sampleService, testResultService, apiSharedSecret, availability)
 
 	slog.Info("starting server", "port", port)
 	if err = r.Run(":" + port); err != nil {

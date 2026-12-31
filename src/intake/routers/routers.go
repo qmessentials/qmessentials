@@ -12,13 +12,13 @@ import (
 
 // Setup builds Intake's HTTP routes. Health and liveness do not require
 // the shared secret.
-func Setup(samples *services.SampleService, results *services.TestResultService, apiSharedSecret string, consuming func() bool) *gin.Engine {
+func Setup(samples *services.SampleService, results *services.TestResultService, apiSharedSecret string, availability services.AvailabilityChecker) *gin.Engine {
 	r := gin.New()
 	r.Use(middleware.Logging())
 	r.Use(gin.Recovery())
 
 	r.GET("/health", func(c *gin.Context) {
-		if !consuming() {
+		if !availability.Check(c.Request.Context()).Ready {
 			c.JSON(http.StatusServiceUnavailable, gin.H{"status": "DOWN"})
 			return
 		}
@@ -38,7 +38,7 @@ func Setup(samples *services.SampleService, results *services.TestResultService,
 	r.PATCH("/samples/:serialNumber/status", changeSampleStatus(samples))
 
 	r.POST("/test-results", submitTestResult(results))
-	r.GET("/test-result-outcomes", streamOutcomes(results))
+	r.GET("/test-result-outcomes", streamOutcomes(results, availability))
 	return r
 }
 

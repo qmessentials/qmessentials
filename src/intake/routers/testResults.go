@@ -29,11 +29,14 @@ func submitTestResult(results *services.TestResultService) gin.HandlerFunc {
 			return
 		}
 		err := results.Submit(c.Request.Context(), user, submission)
+		var unavailable services.Unavailable
 		switch {
 		case errors.Is(err, services.ErrForbidden):
 			abort(c, http.StatusForbidden, "Technician permission required")
 		case errors.Is(err, services.ErrIncompleteSubmission):
 			abort(c, http.StatusBadRequest, "Submission ID, serial number, test, and value are required")
+		case errors.As(err, &unavailable):
+			abort(c, http.StatusServiceUnavailable, unavailable.Reason)
 		case err != nil:
 			fail(c, http.StatusInternalServerError, err, "Failed to publish test result")
 		default:
@@ -43,7 +46,7 @@ func submitTestResult(results *services.TestResultService) gin.HandlerFunc {
 }
 
 // streamOutcomes sends the signed-in user's outcomes as server-sent events.
-func streamOutcomes(results *services.TestResultService) gin.HandlerFunc {
+func streamOutcomes(results *services.TestResultService, availability services.AvailabilityChecker) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		user := currentUser(c)
 		if !results.CanSubmit(user) {
@@ -73,9 +76,23 @@ func streamOutcomes(results *services.TestResultService) gin.HandlerFunc {
 		if !send("retry: 3000\n\n") {
 			return
 		}
+		sendStatus := func(status services.AvailabilityStatus) bool {
+			data, err := json.Marshal(status)
+			if err != nil {
+				_ = c.Error(err)
+				return false
+			}
+			return send(fmt.Sprintf("event: intake-status\ndata: %s\n\n", data))
+		}
+		lastStatus := availability.Current()
+		if !sendStatus(lastStatus) {
+			return
+		}
 
 		heartbeat := time.NewTicker(outcomeHeartbeat)
 		defer heartbeat.Stop()
+		statusTick := time.NewTicker(2 * time.Second)
+		defer statusTick.Stop()
 		lifetime := time.After(outcomeStreamLifetime)
 		for {
 			select {
@@ -86,6 +103,13 @@ func streamOutcomes(results *services.TestResultService) gin.HandlerFunc {
 			case <-heartbeat.C:
 				if !send(": heartbeat\n\n") {
 					return
+				}
+			case <-statusTick.C:
+				if status := availability.Current(); status != lastStatus {
+					if !sendStatus(status) {
+						return
+					}
+					lastStatus = status
 				}
 			case stored, open := <-outcomes:
 				if !open {
