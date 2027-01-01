@@ -22,6 +22,10 @@ type TestResult struct {
 	SubmittedBy       *string    `json:"submittedBy"`
 	SubmissionID      *uuid.UUID `json:"submissionId"`
 	HashValue         string     `json:"hashValue"`
+	ChainSequence     *int64     `json:"chainSequence,omitempty"`
+	ChainEpoch        *int       `json:"chainEpoch,omitempty"`
+	PreviousChainHash *string    `json:"previousChainHash,omitempty"`
+	ChainHash         *string    `json:"chainHash,omitempty"`
 	CreatedAt         time.Time  `json:"createdAt"`
 	UpdatedAt         time.Time  `json:"updatedAt"`
 	// Integrity is what verifying HashValue found. It is set on reads that

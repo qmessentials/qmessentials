@@ -46,11 +46,15 @@ func run(ctx context.Context, resign bool) error {
 		return err
 	}
 	defer db.Close()
-	count, err := repositories.NewTestResultRepositoryPG(db).RewriteDigests(ctx, rewriter(keys, resign))
+	results := repositories.NewTestResultRepositoryPG(db, keys)
+	count, err := results.RewriteDigests(ctx, rewriter(keys, resign))
 	if err != nil {
 		return err
 	}
 	fmt.Printf("signed %d results\n", count)
+	if err := results.EstablishBaseline(ctx); err != nil {
+		return fmt.Errorf("establish result chain baseline: %w", err)
+	}
 	return nil
 }
 

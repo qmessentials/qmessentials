@@ -111,10 +111,11 @@ results:
 just seed-data
 ```
 
-SQL cannot compute result digests, so the script stores its results as
-unsigned and the command then signs them. It uses `HASH_KEY` from `.env`,
-the same key Compose gives Intake. `just digest-results` runs only the
-signing step.
+The seed SQL inserts unsigned results. `just seed-data` signs them using
+`HASH_KEY` from `.env` when configured, then establishes the initial chain
+baseline. Without a key, it uses SHA-256.
+`just digest-results` runs the signing and baseline steps independently.
+Digest rewriting is disabled after the baseline.
 
 To start over, `just reset-data` deletes every local Compose volume, including
 users and NATS data, then rebuilds, migrates, and seeds. A database created

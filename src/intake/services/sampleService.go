@@ -33,12 +33,24 @@ type SampleService struct {
 	samples       repositories.SampleRepository
 	configuration clients.ConfigurationClient
 	keys          digest.Keys
+	chain         repositories.ResultChainVerifier
+	integrity     *IntegrityService
+}
+
+// SetIntegrityService records read-time failures as visible incidents.
+func (s *SampleService) SetIntegrityService(integrity *IntegrityService) {
+	s.integrity = integrity
 }
 
 // NewSampleService returns a sample service that verifies results with keys.
 func NewSampleService(samples repositories.SampleRepository,
-	configuration clients.ConfigurationClient, keys digest.Keys) *SampleService {
-	return &SampleService{samples: samples, configuration: configuration, keys: keys}
+	configuration clients.ConfigurationClient, keys digest.Keys,
+	chain ...repositories.ResultChainVerifier) *SampleService {
+	s := &SampleService{samples: samples, configuration: configuration, keys: keys}
+	if len(chain) > 0 {
+		s.chain = chain[0]
+	}
+	return s
 }
 
 // List returns all samples without their test results.
@@ -56,9 +68,20 @@ func (s *SampleService) Get(ctx context.Context, serialNumber string) (*models.S
 	results := *sample.TestResults
 	for i := range results {
 		status := s.keys.VerifyTestResult(results[i])
+		if status == digest.Verified && s.chain != nil {
+			status, err = s.chain.VerifyNeighbors(ctx, results[i])
+			if err != nil {
+				return nil, fmt.Errorf("verify result chain: %w", err)
+			}
+		}
 		results[i].Integrity = string(status)
 		if status != digest.Verified {
 			slog.Warn("test result failed verification", "resultId", results[i].ID, "integrity", status)
+			if s.integrity != nil {
+				if err := s.integrity.Observe(ctx, results[i], status); err != nil {
+					return nil, fmt.Errorf("record integrity incident: %w", err)
+				}
+			}
 		}
 	}
 	return sample, nil

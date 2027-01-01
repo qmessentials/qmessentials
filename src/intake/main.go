@@ -51,8 +51,29 @@ func main() {
 	defer closeDB()
 	slog.Info("successfully connected to database")
 
+	keys := digest.ParseKeys(os.Getenv)
+	slog.Info("result digests", "keyed", keys.Keyed())
 	sampleRepo := repositories.NewSampleRepositoryPG(db)
-	testResultRepo := repositories.NewTestResultRepositoryPG(db)
+	testResultRepo := repositories.NewTestResultRepositoryPG(db, keys)
+	if err = testResultRepo.EstablishBaseline(ctx); err != nil {
+		slog.Error("result chain baseline needs attention", "error", err)
+	}
+	integrity, err := services.NewIntegrityService(testResultRepo, services.IntegrityPolicyFromEnv())
+	if err != nil {
+		slog.Error("invalid integrity policy", "error", err)
+		os.Exit(1)
+	}
+	if err = integrity.Scan(ctx); err != nil {
+		slog.Error("result chain startup scan could not complete", "error", err)
+		os.Exit(1)
+	}
+	testResultRepo.SetBrokenHeadPolicy(func(ctx context.Context, serialNumber string) error {
+		if err := integrity.Scan(ctx); err != nil {
+			return err
+		}
+		return integrity.CheckEntry(serialNumber)
+	})
+	go integrity.Run(ctx)
 
 	streamSettings, err := messaging.ParseStreamSettings(os.Getenv)
 	if err != nil {
@@ -90,11 +111,11 @@ func main() {
 	configurationClient := clients.NewConfigurationClientHTTP(&http.Client{Timeout: 3 * time.Second},
 		mustGetEnv("CONFIG_URL"), apiSharedSecret)
 
-	keys := digest.ParseKeys(os.Getenv)
-	slog.Info("result digests", "keyed", keys.Keyed())
-	sampleService := services.NewSampleService(sampleRepo, configurationClient, keys)
+	sampleService := services.NewSampleService(sampleRepo, configurationClient, keys, testResultRepo)
+	sampleService.SetIntegrityService(integrity)
 	testResultService := services.NewTestResultService(sampleRepo, testResultRepo, configurationClient,
 		messaging.NewNatsSubmissionQueue(publisher), outcomes, keys)
+	testResultService.SetIntegrityService(integrity)
 
 	subscriber := messaging.NewNatsSubscriber(js, nc)
 	subscriber.Prepare = streams.Ensure
@@ -112,7 +133,7 @@ func main() {
 		}
 	}()
 
-	r := routers.Setup(sampleService, testResultService, apiSharedSecret, subscriber.Ready)
+	r := routers.Setup(sampleService, testResultService, apiSharedSecret, subscriber.Ready, integrity)
 
 	slog.Info("starting server", "port", port)
 	if err = r.Run(":" + port); err != nil {

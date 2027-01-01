@@ -36,6 +36,8 @@ func submitTestResult(results *services.TestResultService) gin.HandlerFunc {
 			abort(c, http.StatusBadRequest, "Submission ID, serial number, test, and value are required")
 		case errors.Is(err, messaging.ErrSubmissionQueueFull):
 			fail(c, http.StatusServiceUnavailable, err, "The submission queue is full. Submit the result again later.")
+		case errors.Is(err, services.ErrIntegrityHold):
+			abort(c, http.StatusServiceUnavailable, "Result entry is paused by an integrity incident")
 		case err != nil:
 			fail(c, http.StatusInternalServerError, err, "Failed to publish test result")
 		default:

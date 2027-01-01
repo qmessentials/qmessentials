@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as UsersRouteImport } from './routes/users'
 import { Route as LoginRouteImport } from './routes/login'
+import { Route as IntegrityRouteImport } from './routes/integrity'
 import { Route as ChangePasswordRouteImport } from './routes/change-password'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as TestingSamplesRouteImport } from './routes/testing/samples'
@@ -29,6 +30,11 @@ const UsersRoute = UsersRouteImport.update({
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const IntegrityRoute = IntegrityRouteImport.update({
+  id: '/integrity',
+  path: '/integrity',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ChangePasswordRoute = ChangePasswordRouteImport.update({
@@ -84,6 +90,7 @@ const MonitoringSubscriptionsSubscriptionIdEditRoute =
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/change-password': typeof ChangePasswordRoute
+  '/integrity': typeof IntegrityRoute
   '/login': typeof LoginRoute
   '/users': typeof UsersRoute
   '/monitoring/subscriptions': typeof MonitoringSubscriptionsRouteWithChildren
@@ -97,6 +104,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/change-password': typeof ChangePasswordRoute
+  '/integrity': typeof IntegrityRoute
   '/login': typeof LoginRoute
   '/users': typeof UsersRoute
   '/monitoring/subscriptions/new': typeof MonitoringSubscriptionsNewRoute
@@ -109,6 +117,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/change-password': typeof ChangePasswordRoute
+  '/integrity': typeof IntegrityRoute
   '/login': typeof LoginRoute
   '/users': typeof UsersRoute
   '/monitoring/subscriptions': typeof MonitoringSubscriptionsRouteWithChildren
@@ -124,6 +133,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/change-password'
+    | '/integrity'
     | '/login'
     | '/users'
     | '/monitoring/subscriptions'
@@ -137,6 +147,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/change-password'
+    | '/integrity'
     | '/login'
     | '/users'
     | '/monitoring/subscriptions/new'
@@ -148,6 +159,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/change-password'
+    | '/integrity'
     | '/login'
     | '/users'
     | '/monitoring/subscriptions'
@@ -162,6 +174,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   ChangePasswordRoute: typeof ChangePasswordRoute
+  IntegrityRoute: typeof IntegrityRoute
   LoginRoute: typeof LoginRoute
   UsersRoute: typeof UsersRoute
   MonitoringSubscriptionsRoute: typeof MonitoringSubscriptionsRouteWithChildren
@@ -182,6 +195,13 @@ declare module '@tanstack/react-router' {
       path: '/login'
       fullPath: '/login'
       preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/integrity': {
+      id: '/integrity'
+      path: '/integrity'
+      fullPath: '/integrity'
+      preLoaderRoute: typeof IntegrityRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/change-password': {
@@ -286,6 +306,7 @@ const TestingSamplesRouteWithChildren = TestingSamplesRoute._addFileChildren(
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ChangePasswordRoute: ChangePasswordRoute,
+  IntegrityRoute: IntegrityRoute,
   LoginRoute: LoginRoute,
   UsersRoute: UsersRoute,
   MonitoringSubscriptionsRoute: MonitoringSubscriptionsRouteWithChildren,
