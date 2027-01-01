@@ -18,6 +18,10 @@ function Home() {
         { label: 'Samples', path: '/testing/samples' },
       ],
     }] : []),
+    ...(hasPermission(session.data, 'manageProducts') ? [{
+      title: 'Configuration',
+      actions: [{ label: 'Products', path: '/products' }],
+    }] : []),
     ...(hasPermission(session.data, 'viewIntegrity') ? [{
       title: 'Result integrity',
       actions: [{ label: 'Review integrity', path: '/integrity' }],

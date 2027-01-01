@@ -65,7 +65,8 @@ in a separate environment, such as a Kubernetes namespace.
   and verify it when the record is read. A sample's digest covers its identity,
   product, status, and void details, and is updated on every status change.
   A missing digest fails verification. A sample that fails verification cannot
-  be changed or receive results, and its digest is not replaced. The digest must use HMAC-SHA-256 when an
+  be changed or receive results, and its digest is not replaced. The digest
+  must use HMAC-SHA-256 when an
   HMAC key is configured and SHA-256 otherwise, over a deterministic canonical
   JSON representation of the record.
 - Recorded results must form one verifiable installation-wide chain.
@@ -84,8 +85,7 @@ Result identity and the preserved interpretation fields are defined in the
 ## Sample metadata
 
 The system must extract named manufacturing metadata from sample serial numbers
-using the parsing-scheme version mapped to the product at the sample's creation
-time. For example:
+using the product's parser. For example:
 
 ```text
 KE-TST-HE01-25012-CHA-00001
@@ -100,19 +100,26 @@ Lua scripts must execute in a QMEssentials sandbox.
 Lua parsers must be pure functions that accept a serial number and return
 metadata. They must not access the filesystem, network, database, or system.
 
-Each parsing-scheme version must define a JSON Schema for parser output. The
-system must reject a parse whose output does not satisfy that schema and notify
-the result producer through the rejection-outcome process.
+A product's parser has a type, a selector (such as a regular expression), and a
+JSON Schema for its output. A product has all three or none; metadata is
+optional. Only fields the schema lists as required must be present. Parsers are
+not versioned or effective-dated.
 
-Parsing schemes must be versioned. A product must map to a parsing-scheme
-version for an effective time span, whose beginning or ending may be open.
-Each result must retain the parsing-scheme version that interpreted its serial
-number.
+Metadata must be extracted when a sample is created and stored on the sample.
+A parser change must not reinterpret existing samples. The system must not
+create a sample whose serial number cannot be parsed, including when the output
+does not satisfy the schema, and must notify the producer through the
+rejection-outcome process. A product without a parser has samples with no
+metadata.
 
-Webhook parsing must use the parsing-scheme version's configurable, ordered
-retry waits. A sample that exhausts them must be sent to the webhook process's
-dead-letter queue. The webhook process owns monitoring and time-to-live
-management for that queue and is external to QMEssentials.
+A regular-expression parser must take its fields from named capture groups,
+have no unnamed capturing groups, name only fields that its schema declares, and
+match the whole serial number.
+
+Webhook parsing must use the product's configurable, ordered retry waits. A
+sample that exhausts them must be sent to the webhook process's dead-letter
+queue. The webhook process owns monitoring and time-to-live management for that
+queue and is external to QMEssentials.
 Webhook output that fails JSON Schema validation must be rejected immediately
 without consuming a retry wait.
 Only an HTTP 200 webhook response is successful. A webhook 4xx response must
@@ -125,8 +132,7 @@ Initial webhook authentication must be transport-level, such as mutual TLS. It
 does not require application-level credentials or request signing.
 
 The sample-creation user interface must validate serial-number parsability as
-the user enters it. Intake must reject a test result whose sample serial number
-cannot be parsed by its product's configured scheme.
+the user enters it.
 
 Result producers must be able to observe asynchronous rejection outcomes and
 take appropriate action.

@@ -3,9 +3,6 @@
 ```mermaid
 erDiagram
     PRODUCT ||--o{ SAMPLE : has
-    PRODUCT ||--o{ PRODUCT_PARSING_SCHEME_VERSION : maps
-    PARSING_SCHEME ||--o{ PARSING_SCHEME_VERSION : versions
-    PARSING_SCHEME_VERSION ||--o{ PRODUCT_PARSING_SCHEME_VERSION : assigned
     PRODUCT ||--o{ PRODUCT_TEST : configures
     TEST ||--o{ PRODUCT_TEST : participates_in
     SAMPLE ||--o{ TEST_RESULT : produces
@@ -20,18 +17,16 @@ erDiagram
 A product is identified by part number.
 A sample is identified by serial number and represents an instance of a product.
 It is either available or not available for testing.
-A parsing scheme extracts metadata from sample serial numbers using a regular
-expression, Lua script, or webhook. Parsing schemes are separate, versioned
-entities. A product maps to a parsing-scheme version for an effective time span;
-an open beginning or ending date has no bound. The version applicable when a
-sample is created interprets that sample's serial number.
+A product may have a parser that extracts metadata from its samples' serial
+numbers using a regular expression, Lua script, or webhook. The parser is part
+of the product and is not versioned. Metadata is extracted when a sample is
+created and stored on the sample, so a parser change affects only new samples.
 Lua scripts execute in a QMEssentials sandbox; webhook parsers are external.
 Lua parsing is a pure function: it receives a serial number and returns the
 metadata data structure defined by the parsing model. It has no filesystem,
 network, database, or system access.
-Every parsing-scheme version defines a JSON Schema for that metadata. A parser
-output that does not satisfy the schema fails parsing and triggers the
-producer-notification process.
+Each parser has a JSON Schema for that metadata. A parser output that does not
+satisfy the schema fails parsing and triggers the producer-notification process.
 
 The [product requirements](product-requirements.md#sample-metadata) define
 parser execution, retry, rejection, and webhook behavior.
@@ -57,7 +52,6 @@ it is not part of result identity.
 A result carries a snapshot of the fields needed to interpret it,
 including its unit, decimal precision,
 and effective minimum and maximum specification values.
-It records the parsing-scheme version that interpreted its sample serial number.
 
 Results are numeric measurements. A product-test configuration may allow a user
 to enter an unbounded set of numeric input values. It determines whether the

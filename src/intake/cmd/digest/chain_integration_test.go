@@ -40,7 +40,7 @@ func TestResultChainTransactionsAndRecovery(t *testing.T) {
 	db := newDatabase(ctx, t)
 	repo := repositories.NewTestResultRepositoryPG(db)
 	samples := repositories.NewSampleRepositoryPG(db)
-	if _, err := samples.Create(ctx, "CHAIN", "P1"); err != nil {
+	if _, err := samples.Create(ctx, "CHAIN", "P1", nil); err != nil {
 		t.Fatal(err)
 	}
 	var unit string
@@ -144,7 +144,7 @@ func TestIntegrityPolicyAndAuthenticRestoration(t *testing.T) {
 	repo := repositories.NewTestResultRepositoryPG(db)
 	samples := repositories.NewSampleRepositoryPG(db)
 	for _, serial := range []string{"CHAIN", "OTHER"} {
-		if _, err := samples.Create(ctx, serial, "P1"); err != nil {
+		if _, err := samples.Create(ctx, serial, "P1", nil); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -253,7 +253,7 @@ func TestNewestResultDeletionIsDetected(t *testing.T) {
 	db := newDatabase(ctx, t)
 	repo := repositories.NewTestResultRepositoryPG(db)
 	samples := repositories.NewSampleRepositoryPG(db)
-	if _, err := samples.Create(ctx, "CHAIN", "P1"); err != nil {
+	if _, err := samples.Create(ctx, "CHAIN", "P1", nil); err != nil {
 		t.Fatal(err)
 	}
 	var unit string
@@ -292,7 +292,7 @@ func TestExistingResultsRequireVerifiedBaseline(t *testing.T) {
 	db := newDatabase(ctx, t)
 	repo := repositories.NewTestResultRepositoryPG(db)
 	samples := repositories.NewSampleRepositoryPG(db)
-	if _, err := samples.Create(ctx, "CHAIN", "P1"); err != nil {
+	if _, err := samples.Create(ctx, "CHAIN", "P1", nil); err != nil {
 		t.Fatal(err)
 	}
 	var unit string

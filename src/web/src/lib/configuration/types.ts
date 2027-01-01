@@ -26,3 +26,16 @@ export interface ProductTestConfiguration {
     isCritical: boolean
     isActive: boolean
 }
+
+export interface Parser {
+    type: 'regex'
+    selector: string
+    schema: unknown
+}
+
+// What parsing a serial number would give, or why it cannot be parsed.
+export interface SerialCheck {
+    valid: boolean
+    error?: string
+    metadata?: Record<string, string | number | boolean | null> | null
+}

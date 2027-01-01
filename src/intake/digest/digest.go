@@ -15,7 +15,23 @@ import (
 const Unsigned = "unsigned"
 
 // A stored digest names the version of the encoding it covers.
-const v1Prefix = "v1:"
+const (
+	v1Prefix = "v1:"
+	v2Prefix = "v2:"
+)
+
+// versioned is a canonical form that is not v1.
+type versioned interface{ prefix() string }
+
+// twoVersions is a canonical form of a record that has another one.
+type twoVersions interface{ otherPrefix() string }
+
+func prefixOf(record any) string {
+	if v, ok := record.(versioned); ok {
+		return v.prefix()
+	}
+	return v1Prefix
+}
 
 // Status is what verifying a record's digest found.
 type Status string
@@ -60,13 +76,13 @@ func ParseKeys(lookup func(string) string) Keys {
 // Keyed reports whether there is an active key.
 func (k Keys) Keyed() bool { return k.active != "" }
 
-// sign returns the v1 digest of the canonical form of record.
+// sign returns the digest of the canonical form of record.
 func (k Keys) sign(record any) (string, error) {
 	data, err := json.Marshal(record)
 	if err != nil {
 		return "", fmt.Errorf("encode record: %w", err)
 	}
-	return v1Prefix + compute(data, k.active), nil
+	return prefixOf(record) + compute(data, k.active), nil
 }
 
 // verify compares a stored digest with the canonical form of record. When there
@@ -76,8 +92,13 @@ func (k Keys) verify(record any, stored string) Status {
 	if stored == "" || stored == Unsigned {
 		return Missing
 	}
-	sum, found := strings.CutPrefix(stored, v1Prefix)
+	sum, found := strings.CutPrefix(stored, prefixOf(record))
 	if !found {
+		// A digest of the record's other version means that it has gained or
+		// lost what that version covers.
+		if v, ok := record.(twoVersions); ok && strings.HasPrefix(stored, v.otherPrefix()) {
+			return Mismatched
+		}
 		return Unverifiable
 	}
 	data, err := json.Marshal(record)

@@ -82,7 +82,7 @@ func TestStoredDigests(t *testing.T) {
 	}
 	samples := repositories.NewSampleRepositoryPG(db)
 	results := repositories.NewTestResultRepositoryPG(db)
-	if _, err := samples.Create(ctx, "S1", "P1"); err != nil {
+	if _, err := samples.Create(ctx, "S1", "P1", nil); err != nil {
 		t.Fatal(err)
 	}
 	var unit string

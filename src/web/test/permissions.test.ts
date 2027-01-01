@@ -11,6 +11,7 @@ const cases: { permission: Permission; allowed: string[][]; denied: string[][] }
   { permission: 'submitTestResult', allowed: [['Technician']], denied: [[], ['Administrator'], ['Quality Manager']] },
   { permission: 'manageSubscriptions', allowed: [[], ['Administrator'], ['Technician']], denied: [] },
   { permission: 'viewIntegrity', allowed: [['Quality Manager']], denied: [[], ['Technician'], ['Administrator']] },
+  { permission: 'manageProducts', allowed: [['Quality Manager']], denied: [[], ['Technician'], ['Administrator']] },
   { permission: 'voidSamples', allowed: [['Quality Manager']], denied: [[], ['Technician'], ['Administrator']] },
 ]
 

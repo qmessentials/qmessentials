@@ -10,6 +10,7 @@ export type Permission =
   | 'manageSubscriptions'
   | 'viewIntegrity'
   | 'voidSamples'
+  | 'manageProducts'
 
 export function hasPermission(
   session: { roles: readonly string[]; passwordChangeRequired?: boolean } | null | undefined,
@@ -31,6 +32,7 @@ export function hasPermission(
       return true
     case 'viewIntegrity':
     case 'voidSamples':
+    case 'manageProducts':
       return session.roles.includes('Quality Manager')
   }
 }

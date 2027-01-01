@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"testing"
 	"time"
@@ -48,10 +49,20 @@ func TestSampleDigestsAndVoiding(t *testing.T) {
 	}
 	check("OLD", digest.Missing)
 
-	if _, err := samples.Create(ctx, "S1", "P1"); err != nil {
+	if _, err := samples.Create(ctx, "S1", "P1", nil); err != nil {
 		t.Fatal(err)
 	}
 	check("S1", digest.Verified)
+	// Metadata still verifies after the database has reformatted it.
+	if _, err := samples.Create(ctx, "M1", "P1",
+		json.RawMessage(`{"line":"KE","julian":25012,"ratio":7.50}`)); err != nil {
+		t.Fatal(err)
+	}
+	check("M1", digest.Verified)
+	if _, err := samples.Transition(ctx, "M1", "TESTING", "COMPLETED"); err != nil {
+		t.Fatal(err)
+	}
+	check("M1", digest.Verified)
 	for _, status := range [][2]string{{"TESTING", "COMPLETED"}, {"COMPLETED", "TESTING"}} {
 		if _, err := samples.Transition(ctx, "S1", status[0], status[1]); err != nil {
 			t.Fatal(err)

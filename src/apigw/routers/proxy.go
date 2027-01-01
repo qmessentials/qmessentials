@@ -79,7 +79,20 @@ func hasPermission(roles []string, method, service, route string) bool {
 		if method == http.MethodGet && len(parts) == 2 && parts[0] == "products" && validID(parts[1]) {
 			return hasRole(auth.TechnicianRole) || hasRole(auth.QualityManagerRole)
 		}
+		// Editing products and their serial-number parsers.
+		if method == http.MethodPut && len(parts) == 2 && parts[0] == "products" && validID(parts[1]) {
+			return hasRole(auth.QualityManagerRole)
+		}
+		if method == http.MethodGet && len(parts) == 3 && parts[0] == "products" && validID(parts[1]) && parts[2] == "parser" {
+			return hasRole(auth.QualityManagerRole)
+		}
+		if method == http.MethodPost && len(parts) == 1 && parts[0] == "parser-tests" {
+			return hasRole(auth.QualityManagerRole)
+		}
 	case "intake":
+		if method == http.MethodPost && len(parts) == 1 && parts[0] == "serial-checks" {
+			return hasRole(auth.TechnicianRole) || hasRole(auth.QualityManagerRole)
+		}
 		if method == http.MethodGet && len(parts) == 1 && parts[0] == "integrity" {
 			return hasRole(auth.QualityManagerRole)
 		}

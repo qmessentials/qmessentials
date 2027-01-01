@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -14,6 +15,7 @@ import (
 	"github.com/qmessentials/qmessentials/intake/models"
 	"github.com/qmessentials/qmessentials/intake/models/auth"
 	"github.com/qmessentials/qmessentials/intake/repositories"
+	"github.com/qmessentials/qmessentials/intake/serialparser"
 )
 
 // Errors returned by the services. Callers translate them for their transport.
@@ -28,6 +30,9 @@ var (
 	ErrReasonsUnverified    = errors.New("void reason could not be validated")
 	ErrNotIndependent       = errors.New("user submitted a result for this sample")
 	ErrUnattributedResult   = errors.New("sample has a result with no recorded submitter")
+
+	ErrParserUnusable = errors.New("the product's serial-number parser cannot be used")
+	ErrUnparseable    = serialparser.ErrUnparseable
 
 	ErrSampleNotFound     = repositories.ErrSampleNotFound
 	ErrDuplicateSerial    = repositories.ErrDuplicateSerial
@@ -129,7 +134,8 @@ func (s *SampleService) Get(ctx context.Context, serialNumber string) (*models.S
 	return sample, nil
 }
 
-// Register creates a sample of an existing product, available for testing.
+// Register creates a sample of an existing product, available for testing. If
+// the product has a parser, the serial number must satisfy it.
 func (s *SampleService) Register(ctx context.Context, user auth.User,
 	serialNumber, partNumber string) (*models.Sample, error) {
 	if !user.HasRole(auth.TechnicianRole) && !user.HasRole(auth.QualityManagerRole) {
@@ -139,18 +145,64 @@ func (s *SampleService) Register(ctx context.Context, user auth.User,
 	if serialNumber == "" || partNumber == "" {
 		return nil, ErrInvalidSample
 	}
-	if _, err := s.configuration.GetProductMetadata(ctx, partNumber); err != nil {
+	product, err := s.configuration.GetProductMetadata(ctx, partNumber)
+	if err != nil {
 		if errors.Is(err, clients.ErrProductNotFound) {
 			return nil, ErrUnknownProduct
 		}
 		return nil, errors.Join(ErrProductUnverified, err)
 	}
-	sample, err := s.samples.Create(ctx, serialNumber, partNumber)
+	metadata, err := parseMetadata(product, serialNumber)
+	if err != nil {
+		return nil, err
+	}
+	sample, err := s.samples.Create(ctx, serialNumber, partNumber, metadata)
 	if err != nil {
 		return nil, err
 	}
 	s.verify(sample)
 	return sample, nil
+}
+
+// CheckSerial returns the metadata that registering a sample would store,
+// without creating one.
+func (s *SampleService) CheckSerial(ctx context.Context, user auth.User,
+	serialNumber, partNumber string) (json.RawMessage, error) {
+	if !user.HasRole(auth.TechnicianRole) && !user.HasRole(auth.QualityManagerRole) {
+		return nil, ErrForbidden
+	}
+	serialNumber, partNumber = strings.TrimSpace(serialNumber), strings.TrimSpace(partNumber)
+	if serialNumber == "" || partNumber == "" {
+		return nil, ErrInvalidSample
+	}
+	product, err := s.configuration.GetProductMetadata(ctx, partNumber)
+	if errors.Is(err, clients.ErrProductNotFound) {
+		return nil, ErrUnknownProduct
+	}
+	if err != nil {
+		return nil, errors.Join(ErrProductUnverified, err)
+	}
+	return parseMetadata(product, serialNumber)
+}
+
+// parseMetadata returns the metadata in a serial number, or nil if the product
+// has no parser.
+func parseMetadata(product *models.ProductMetadata, serialNumber string) (json.RawMessage, error) {
+	if product.MetadataType == nil {
+		return nil, nil
+	}
+	if *product.MetadataType != "regex" || product.MetadataSelector == nil {
+		return nil, fmt.Errorf("%w: unsupported parser type %q", ErrParserUnusable, *product.MetadataType)
+	}
+	parser, err := serialparser.NewRegex(*product.MetadataSelector, product.MetadataSchema)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrParserUnusable, err)
+	}
+	values, err := parser.Parse(serialNumber)
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(values)
 }
 
 // ChangeStatus moves a sample to a new status if the transition is allowed for

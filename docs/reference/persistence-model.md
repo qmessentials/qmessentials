@@ -19,52 +19,10 @@ All data-owning services keep migration bookkeeping in `schema_migrations`:
 | `id`                                 | identity integer         | Primary key                                           |
 | `part_number`, `product_name`        | text                     | Part number is unique                                 |
 | `is_active`                          | boolean                  | Active product flag                                   |
+| `metadata_type`                      | text                     | Parser type, such as `regex`                          |
+| `metadata_selector`                  | text                     | Regular expression, Lua script, or webhook settings   |
+| `metadata_schema`                    | JSONB                    | JSON Schema for parser output; set with type and selector, or all three null |
 | `created_at`, `updated_at`           | timestamp with time zone | Audit timestamps                                      |
-
-### `serial_number_parsing_schemes`
-
-| Column | Type | Notes |
-| --- | --- | --- |
-| `id` | identity integer | Primary key |
-| `scheme_name` | text | Unique scheme name |
-| `created_at`, `updated_at` | timestamp with time zone | Audit timestamps |
-
-### `serial_number_parsing_scheme_versions`
-
-| Column | Type | Notes |
-| --- | --- | --- |
-| `id` | identity integer | Primary key |
-| `parsing_scheme_id`, `version_number` | integer | Unique version within a scheme |
-| `parser_type` | text | References `serial_number_parser_types` |
-| `parser_definition` | text | Regular expression, sandboxed Lua script, or external webhook configuration |
-| `output_schema` | JSONB | JSON Schema that parser output must satisfy |
-| `created_at`, `updated_at` | timestamp with time zone | Audit timestamps |
-
-### `serial_number_parsing_scheme_version_retry_waits`
-
-| Column | Type | Notes |
-| --- | --- | --- |
-| `parsing_scheme_version_id`, `attempt_number` | integer | Composite primary key and retry order |
-| `wait_duration` | interval | Wait before this retry attempt |
-| `created_at`, `updated_at` | timestamp with time zone | Audit timestamps |
-
-### `product_parsing_scheme_versions`
-
-| Column | Type | Notes |
-| --- | --- | --- |
-| `product_id`, `parsing_scheme_version_id` | integer | Product and parsing-scheme version references |
-| `effective_from`, `effective_until` | timestamp with time zone | Sample creation time selects this span; null means an open bound |
-| `created_at`, `updated_at` | timestamp with time zone | Audit timestamps |
-
-Effective spans for one product must not overlap.
-
-### `serial_number_parser_types`
-
-| Column | Type | Notes |
-| --- | --- | --- |
-| `parser_type` | text | Primary key: `regex`, `lua`, or `webhook` |
-| `is_active` | boolean | Active parser type flag |
-| `created_at`, `updated_at` | timestamp with time zone | Audit timestamps |
 
 ### `test_unit_categories`
 
@@ -128,13 +86,13 @@ Effective spans for one product must not overlap.
 
 ### `product_metadata_definitions`
 
-The selected parsing-scheme version's JSON Schema is authoritative for metadata
+The product's `metadata_schema` is authoritative for metadata
 structure and types. These rows are the product's queryable-field catalog.
 
 | Column                       | Type                     | Notes                           |
 | ---------------------------- | ------------------------ | ------------------------------- |
 | `product_id`, `metadata_key` | integer, text            | Composite primary key           |
-| `value_type`                 | text                     | Derived from the parser version's JSON Schema |
+| `value_type`                 | text                     | Derived from the product's JSON Schema |
 | `is_active`                  | boolean                  | Makes a schema-defined field available for querying |
 | `created_at`, `updated_at`   | timestamp with time zone | Audit timestamps                |
 
@@ -156,10 +114,11 @@ structure and types. These rows are the product's queryable-field catalog.
 | `serial_number`            | text                     | Unique external identity         |
 | `part_number`              | text                     | Product identity snapshot        |
 | `status`                   | text                     | Current sample state             |
+| `metadata`                 | JSONB                    | Values parsed from the serial number at creation; null without a parser |
 | `voided_by`, `voided_at`   | text, timestamp with time zone | Acting Quality Manager and time; null unless voided |
 | `void_reason`, `void_comment` | text                  | Required reason and optional comment when voided |
 | `invalidation_published_at` | timestamp with time zone | When the void was announced; null while pending |
-| `hash_value`               | text                     | Versioned digest of identity, product, status, and void details |
+| `hash_value`               | text                     | Versioned digest of identity, product, status, metadata, and void details |
 | `created_at`, `updated_at` | timestamp with time zone | Audit timestamps                 |
 
 Voiding sets the sample status to `INVALIDATED`, fills the void columns, and
@@ -179,7 +138,6 @@ digests have been signed. Intake does this once.
 | `serial_number`, `part_number`, `canonical_test_name`, `modifiers` | text, text, text, text array             | Result identity snapshot                               |
 | `submitted_by`                                                     | text                                     | User who submitted the result                          |
 | `submission_id`                                                    | UUID                                     | Unique identity of the submission                      |
-| `parsing_scheme_version_id`                                        | integer                                  | Version that interpreted the serial number             |
 | `result_value`, `input_values`                                     | double precision, double precision array | Numeric measurement and original input values          |
 | `unit`, `decimal_places`, `min_value`, `max_value`                 | measurement fields                       | Interpretation snapshot                                |
 | `result_comment`                                                   | text                                     | Optional comment                                       |
