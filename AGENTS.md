@@ -68,12 +68,11 @@ If a relevant command cannot be run, state that explicitly in the handoff.
 ## Documentation lifecycle
 
 - Put product help for Quality Managers, Technicians, and Administrators in
-  the Astro/Starlight site planned for `src/site`, under
-  `src/site/src/content/docs/`. Use `how-to/` for task instructions,
+  the Astro/Starlight site at `website`, under
+  `website/src/content/docs/`. Use `how-to/` for task instructions,
   `understanding/` for product concepts, `reference/` for facts such as roles
-  and fields, and `tutorials/` for guided learning. Story #387 establishes
-  this site and its content directories; until then, do not treat them as
-  implemented.
+  and fields, and `tutorials/` for guided learning. Story #387 covers the
+  site's initial setup and content directories.
 - Keep `/docs` for development and project documentation. User-facing help
   may draw on it, but write for product users and check steps, labels, and
   available capabilities against the implemented application before

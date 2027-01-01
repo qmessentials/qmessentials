@@ -1,7 +1,19 @@
 services:
+  web:
+    build:
+      context: ./src/web
+      dockerfile: Dockerfile
+      args:
+        VITE_API_URL: "${VITE_API_URL:-http://localhost:8080/api}"
+        VITE_HELP_URL: "${VITE_HELP_URL:-http://localhost:4321/docs/}"
+    ports:
+      - "${WEB_PORT:-5174}:80"
+    networks:
+      - qmessentials-network
+
   site:
     build:
-      context: ./src/site
+      context: ./website
       dockerfile: Dockerfile
     ports:
       - "${SITE_PORT:-4321}:80"
@@ -76,7 +88,7 @@ services:
       INTAKE_URL: "http://intake:8082"
       CONFIG_URL: "http://configuration:8081"
       SUBSCRIPTION_URL: "http://subscription:8083"
-      WEB_URL: "${WEB_URL}"
+      WEB_URL: "${WEB_URL:-http://localhost:5174}"
       DB_HOST: "${AUTH_DB_HOST:-${CONFIGURATION_DB_HOST:-postgres}}"
       DB_PORT: "${AUTH_DB_PORT:-${CONFIGURATION_DB_PORT:-5432}}"
       DB_NAME: "${AUTH_DB_NAME:-${CONFIGURATION_DB_NAME:-qmessentials}}"

@@ -13,7 +13,7 @@ system shape.
 ## Repository layout
 
 - `src/web`: React browser application
-- `src/site`: Astro website and Starlight product help
+- `website`: Astro website and Starlight product help
 - `src/apigw`: browser-facing Go API gateway
 - `src/configuration`: product and test configuration service
 - `src/intake`: sample and test-result intake service
@@ -33,8 +33,7 @@ Prerequisites and commands are documented in
 Common commands:
 
 ```sh
-just run-services
-just run-web
+just run
 just lint-sql
 ```
 
