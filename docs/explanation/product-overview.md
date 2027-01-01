@@ -12,6 +12,28 @@ right product and sample, with enough preserved context to interpret and audit
 the result later. It provides a system of record for that quality information,
 which customers can use to support their own compliance activities.
 
+## Core competencies
+
+Changes to QMEssentials must preserve and strengthen these core competencies:
+
+- **Reliable result capture:** Recording the right quality-test result for the
+  right product and manufacturing sample without silent loss or corruption.
+- **Preserved specification context:** Retaining the effective specification
+  limits, units, precision, and test context at the time a result is recorded
+  so it remains interpretable later.
+- **Result integrity and auditability:** Protecting recorded results against
+  undetected tampering and ensuring integrity claims match the configured
+  assurance level.
+- **Interoperability:** Exposing clean, dependable HTTP and message-based
+  interfaces so customers can integrate QMEssentials with existing systems.
+- **Practical simplicity:** Keeping configuration, testing, and traceability
+  accessible for small and medium-sized manufacturers without enterprise-system
+  complexity.
+- **Service reliability:** Ensuring services handle failures gracefully,
+  recover cleanly, and remain dependable for day-to-day manufacturing use.
+- **Horizontal scalability:** Designing stateless services and partitioned
+  workloads so capacity can scale out as testing volume grows.
+
 ## Market fit
 
 QMEssentials is intended to be applicable across manufacturing segments. A
