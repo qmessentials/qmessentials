@@ -18,6 +18,9 @@ import { productQueries } from "@/lib/configuration/queries.ts";
 import { ProductTestConfiguration } from "@/lib/configuration/types.ts";
 import { Sample, SubmitTestResultInput, TestResultOutcome } from "@/lib/intake/types.ts";
 import { Button } from "@/components/ui/button.tsx";
+import { sessionQueries } from "@/lib/auth/queries.ts";
+import { hasPermission } from "@/lib/permissions.ts";
+import { VoidSample } from "./-VoidSample.tsx";
 
 export const Route = createFileRoute("/testing/samples/$serialNumber/edit")({
   component: EditSampleRoute,
@@ -60,6 +63,9 @@ function EditSample({ serialNumber }: { serialNumber: string }) {
   });
   const [status, setStatus] = useState<string | null>(sample?.status ?? null);
   const queryClient = useQueryClient();
+  const { data: session } = useQuery(sessionQueries.current());
+  const canSubmit = hasPermission(session, "submitTestResult");
+  const voided = sample?.status === "INVALIDATED";
   const changeStatus = useMutation({
     ...sampleMutations.changeStatus(),
     onSuccess: updated => {
@@ -72,7 +78,7 @@ function EditSample({ serialNumber }: { serialNumber: string }) {
   const refreshResults = useCallback(() => {
     queryClient.invalidateQueries({ queryKey: sampleQueries.sample(serialNumber).queryKey });
   }, [queryClient, serialNumber]);
-  const { outcomes, connected } = useTestResultOutcomes(serialNumber, refreshResults);
+  const { outcomes, connected } = useTestResultOutcomes(serialNumber, refreshResults, canSubmit);
   const { mutate: submitTestResult, error: submitError } = useMutation({
     ...testResultMutations.submit(),
     // The request itself failed, so no outcome will arrive.
@@ -126,7 +132,25 @@ function EditSample({ serialNumber }: { serialNumber: string }) {
           {changeStatus.error && <p role="alert" className="text-red-600">{changeStatus.error.message}</p>}
         </form>
       </div>
-      <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
+      {sample?.integrity && sample.integrity !== "verified" && (
+        <p role="alert" className="mt-4 text-red-600">
+          This sample failed its integrity check. It cannot be changed or receive results.
+        </p>
+      )}
+      {sample?.status === "TESTING" && hasPermission(session, "voidSamples") && (
+        <VoidSample serialNumber={serialNumber} onVoided={() => setStatus(null)} />
+      )}
+      {voided && (
+        <div role="status" className="mt-6 rounded-md border border-red-200 dark:border-red-900 p-4 text-gray-900 dark:text-white">
+          <p className="font-semibold">This sample was voided. Its results are not in use.</p>
+          <p className="text-sm">
+            {sample.voidReason}, by {sample.voidedBy}
+            {sample.voidedAt && <> on {new Date(sample.voidedAt).toLocaleString()}</>}
+          </p>
+          {sample.voidComment && <p className="text-sm">{sample.voidComment}</p>}
+        </div>
+      )}
+      {!voided && <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
       <div className="space-y-4">
         {submitError && <p role="alert" className="text-red-600">{submitError.message}</p>}
         {sample && configurations.map((test) => {
@@ -136,7 +160,7 @@ function EditSample({ serialNumber }: { serialNumber: string }) {
           // A stored result keeps the specification it was recorded with.
           const specification = state.status === "accepted" && state.stored ? state.stored : test;
           const value = state.status === "accepted" || state.status === "pending" ? state.testResult : null;
-          const locked = sample.status !== "TESTING" || value !== null;
+          const locked = !canSubmit || sample.status !== "TESTING" || value !== null;
           return (
             <div
               key={test.productTestSequence}
@@ -219,7 +243,7 @@ function EditSample({ serialNumber }: { serialNumber: string }) {
           );
         })}
       </div>
-      <aside
+      {canSubmit && <aside
         id="submission-results"
         aria-labelledby="submission-results-title"
         className="bg-white dark:bg-gray-800 rounded-md p-4 border border-gray-200 dark:border-gray-700 lg:sticky lg:top-4"
@@ -246,8 +270,8 @@ function EditSample({ serialNumber }: { serialNumber: string }) {
             </li>
           ))}
         </ul>
-      </aside>
-      </div>
+      </aside>}
+      </div>}
     </div>
   );
 }

@@ -70,14 +70,14 @@ configuration enables comments.
 
 Recorded results are never changed or deleted. Voiding is a sample-level
 exception for input errors, recorded on the sample itself. Its results remain
-stored, while current-state projections exclude all results from a voided
-sample. The current effective-results projection is a materialized view with
-one row per result from a non-voided sample. A voided sample cannot receive new
-results or be reopened; correcting its readings may require rework.
+stored, while queries for active results exclude all results from a voided
+sample. Only a sample available for testing can be voided, and a voided sample
+cannot receive new results or be reopened; correcting its readings may require
+rework.
 
-A voided sample records the acting Quality Manager, timestamp, and required
-reason, and may include an optional comment. The manager must not have
-submitted any recorded result for the sample.
+A voided sample records the acting Quality Manager, timestamp, and a reason
+from a configured list, and may include an optional comment. The manager must
+not have submitted any recorded result for the sample.
 
 A sample void emits a NATS `sample-history-invalidated` event carrying the
 sample identity. New results use the normal incremental result-event path.

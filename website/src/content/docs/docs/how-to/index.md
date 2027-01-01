@@ -3,6 +3,6 @@ title: How-to guides
 description: Task instructions for QMEssentials users.
 ---
 
-Step-by-step guides for supported tasks will appear here as those workflows are documented.
+- [Void a sample](/docs/how-to/void-a-sample/) withdraws all of a sample's results after an input error.
 
 [Return to Help](/docs/)

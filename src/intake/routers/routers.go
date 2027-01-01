@@ -41,6 +41,8 @@ func Setup(samples *services.SampleService, results *services.TestResultService,
 	r.POST("/samples", registerSample(samples))
 	r.PATCH("/samples/:serialNumber/status", changeSampleStatus(samples))
 
+	r.POST("/samples/:serialNumber/void", voidSample(samples))
+
 	r.POST("/test-results", submitTestResult(results))
 	r.GET("/test-result-outcomes", streamOutcomes(results))
 	if len(integrity) > 0 {

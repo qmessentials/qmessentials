@@ -158,12 +158,18 @@ structure and types. These rows are the product's queryable-field catalog.
 | `status`                   | text                     | Current sample state             |
 | `voided_by`, `voided_at`   | text, timestamp with time zone | Acting Quality Manager and time; null unless voided |
 | `void_reason`, `void_comment` | text                  | Required reason and optional comment when voided |
+| `invalidation_published_at` | timestamp with time zone | When the void was announced; null while pending |
 | `hash_value`               | text                     | Versioned digest of identity, product, status, and void details |
 | `created_at`, `updated_at` | timestamp with time zone | Audit timestamps                 |
 
 Voiding sets the sample status to `INVALIDATED`, fills the void columns, and
-updates the digest. It excludes all of the sample's results from the
-effective-results projection without changing them.
+updates the digest. The sample's results are not changed; queries for active
+results exclude them.
+
+### `sample_digest_baseline`
+
+One row whose `established_at` records that samples created before sample
+digests have been signed. Intake does this once.
 
 ### `test_results`
 
@@ -183,14 +189,6 @@ effective-results projection without changing them.
 Rows are authoritative and are never updated or deleted. Intake inserts and
 reads them directly; message replay is reserved for recovery. Current-state
 projections are derived and can be rebuilt from them.
-
-### `current_test_results` materialized view
-
-| Column        | Source                    | Notes                                          |
-| ------------- | ------------------------- | ---------------------------------------------- |
-| result fields | `test_results`, `samples` | One row for each result of a non-voided sample |
-
-The view is derived and is not itself authoritative.
 
 ## Subscription
 

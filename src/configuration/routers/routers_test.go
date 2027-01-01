@@ -11,6 +11,12 @@ import (
 	"github.com/qmessentials/qmessentials/configuration/models"
 )
 
+type voidReasonStub struct{}
+
+func (voidReasonStub) ListActiveVoidReasons(context.Context) ([]string, error) {
+	return []string{"OTHER"}, nil
+}
+
 type productRepositoryStub struct {
 	metadata   *models.ProductMetadata
 	products   []models.Product
@@ -46,7 +52,7 @@ func TestListProducts(t *testing.T) {
 			request.Header.Set("X-Internal-Token", "secret")
 			request.Header.Set("X-User-Id", "technician")
 			response := httptest.NewRecorder()
-			Setup(repo, "secret").ServeHTTP(response, request)
+			Setup(repo, voidReasonStub{}, "secret").ServeHTTP(response, request)
 			if response.Code != test.status {
 				t.Fatalf("status: got %d, want %d", response.Code, test.status)
 			}
@@ -86,7 +92,7 @@ func TestGetInternalProductMetadata(t *testing.T) {
 	request.Header.Set("X-Internal-Token", "secret")
 	response := httptest.NewRecorder()
 
-	Setup(repo, "secret").ServeHTTP(response, request)
+	Setup(repo, voidReasonStub{}, "secret").ServeHTTP(response, request)
 
 	if response.Code != http.StatusOK {
 		t.Fatalf("expected status %d, got %d: %s", http.StatusOK, response.Code, response.Body.String())
@@ -101,7 +107,7 @@ func TestInternalProductMetadataRequiresToken(t *testing.T) {
 	request := httptest.NewRequest(http.MethodGet, "/products/KE-TST-HE01/metadata", nil)
 	response := httptest.NewRecorder()
 
-	Setup(productRepositoryStub{}, "secret").ServeHTTP(response, request)
+	Setup(productRepositoryStub{}, voidReasonStub{}, "secret").ServeHTTP(response, request)
 
 	if response.Code != http.StatusUnauthorized {
 		t.Fatalf("expected status %d, got %d", http.StatusUnauthorized, response.Code)
@@ -114,7 +120,7 @@ func TestProductRouteRequiresUserIdentity(t *testing.T) {
 	request.Header.Set("X-Internal-Token", "secret")
 	response := httptest.NewRecorder()
 
-	Setup(productRepositoryStub{}, "secret").ServeHTTP(response, request)
+	Setup(productRepositoryStub{}, voidReasonStub{}, "secret").ServeHTTP(response, request)
 
 	if response.Code != http.StatusUnauthorized {
 		t.Fatalf("expected status %d, got %d", http.StatusUnauthorized, response.Code)

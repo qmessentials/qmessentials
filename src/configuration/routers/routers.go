@@ -11,7 +11,8 @@ import (
 	"github.com/qmessentials/qmessentials/configuration/repositories"
 )
 
-func Setup(productRepo repositories.ProductRepository, apiSharedSecret string) *gin.Engine {
+func Setup(productRepo repositories.ProductRepository, voidReasons repositories.VoidReasonRepository,
+	apiSharedSecret string) *gin.Engine {
 	r := gin.New()
 	r.Use(middleware.Logging())
 	r.Use(gin.Recovery())
@@ -48,6 +49,17 @@ func Setup(productRepo repositories.ProductRepository, apiSharedSecret string) *
 			return
 		}
 		c.JSON(http.StatusOK, configurations)
+	})
+
+	// Intake reads this without a user, and the browser reads it for its form.
+	internal.GET("/void-reasons", func(c *gin.Context) {
+		reasons, err := voidReasons.ListActiveVoidReasons(c.Request.Context())
+		if err != nil {
+			_ = c.Error(err)
+			c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch void reasons"})
+			return
+		}
+		c.JSON(http.StatusOK, reasons)
 	})
 
 	authorized := internal.Group("/")

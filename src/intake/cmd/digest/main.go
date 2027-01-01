@@ -46,6 +46,17 @@ func run(ctx context.Context, resign bool) error {
 		return err
 	}
 	defer db.Close()
+	samples := repositories.NewSampleRepositoryPG(db, keys)
+	signed, err := samples.RewriteDigests(ctx, func(sample models.Sample) bool {
+		if resign {
+			return digest.Keys{}.VerifySample(sample) == digest.Verified
+		}
+		return sample.HashValue == digest.Unsigned
+	})
+	if err != nil {
+		return err
+	}
+	fmt.Printf("signed %d samples\n", signed)
 	results := repositories.NewTestResultRepositoryPG(db, keys)
 	count, err := results.RewriteDigests(ctx, rewriter(keys, resign))
 	if err != nil {

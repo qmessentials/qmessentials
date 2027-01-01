@@ -53,7 +53,11 @@ func main() {
 
 	keys := digest.ParseKeys(os.Getenv)
 	slog.Info("result digests", "keyed", keys.Keyed())
-	sampleRepo := repositories.NewSampleRepositoryPG(db)
+	sampleRepo := repositories.NewSampleRepositoryPG(db, keys)
+	if err = sampleRepo.EstablishDigests(ctx); err != nil {
+		slog.Error("could not give existing samples digests", "error", err)
+		os.Exit(1)
+	}
 	testResultRepo := repositories.NewTestResultRepositoryPG(db, keys)
 	if err = testResultRepo.EstablishBaseline(ctx); err != nil {
 		slog.Error("result chain baseline needs attention", "error", err)
@@ -113,6 +117,10 @@ func main() {
 
 	sampleService := services.NewSampleService(sampleRepo, configurationClient, keys, testResultRepo)
 	sampleService.SetIntegrityService(integrity)
+	invalidations := services.NewInvalidationPublisher(sampleRepo,
+		messaging.InvalidationPublish(publisher, streams.Ensure))
+	sampleService.EnableVoiding(configurationClient, invalidations.Wake)
+	go invalidations.Run(ctx)
 	testResultService := services.NewTestResultService(sampleRepo, testResultRepo, configurationClient,
 		messaging.NewNatsSubmissionQueue(publisher), outcomes, keys)
 	testResultService.SetIntegrityService(integrity)

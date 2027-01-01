@@ -14,6 +14,7 @@ const (
 	defaultSubmissionMaxBytes = 256 << 20
 	defaultOutcomeMaxBytes    = 64 << 20
 	defaultOutcomeMaxAge      = 10 * time.Minute
+	defaultSampleEventBytes   = 64 << 20
 	// The server's usual window for recognizing a repeated publish. It may not
 	// exceed a stream's maximum age.
 	duplicateWindow = 2 * time.Minute
@@ -28,6 +29,9 @@ type StreamSettings struct {
 	OutcomeMaxBytes int64
 	// OutcomeMaxAge is how long an outcome is retained.
 	OutcomeMaxAge time.Duration
+	// SampleEventMaxBytes limits retained sample events. A full stream discards
+	// the oldest.
+	SampleEventMaxBytes int64
 }
 
 // ParseStreamSettings reads the settings from environment variables, using
@@ -37,10 +41,13 @@ func ParseStreamSettings(lookup func(string) string) (StreamSettings, error) {
 		SubmissionMaxBytes: defaultSubmissionMaxBytes,
 		OutcomeMaxBytes:    defaultOutcomeMaxBytes,
 		OutcomeMaxAge:      defaultOutcomeMaxAge,
+
+		SampleEventMaxBytes: defaultSampleEventBytes,
 	}
 	for name, limit := range map[string]*int64{
 		"TEST_RESULTS_MAX_BYTES":  &settings.SubmissionMaxBytes,
 		"TEST_OUTCOMES_MAX_BYTES": &settings.OutcomeMaxBytes,
+		"SAMPLE_EVENTS_MAX_BYTES": &settings.SampleEventMaxBytes,
 	} {
 		if value := lookup(name); value != "" {
 			parsed, err := strconv.ParseInt(value, 10, 64)
@@ -79,6 +86,19 @@ func (s *Streams) Ensure(ctx context.Context) error {
 		config.Retention = jetstream.WorkQueuePolicy
 		config.Discard = jetstream.DiscardNew
 		config.MaxBytes = s.settings.SubmissionMaxBytes
+		config.MaxAge = 0
+		config.Duplicates = duplicateWindow
+	})
+	if err != nil {
+		return err
+	}
+	// Events have no maximum age, so a consumer added or restored later can
+	// still read them.
+	err = s.ensure(ctx, SampleEventStream, func(config *jetstream.StreamConfig) {
+		config.Subjects = []string{InvalidationSubject}
+		config.Retention = jetstream.LimitsPolicy
+		config.Discard = jetstream.DiscardOld
+		config.MaxBytes = s.settings.SampleEventMaxBytes
 		config.MaxAge = 0
 		config.Duplicates = duplicateWindow
 	})

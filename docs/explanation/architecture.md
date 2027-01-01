@@ -66,7 +66,8 @@ update statistical state atomically, and emit match events.
 Subscription management coordinates notification delivery from those events.
 
 When a sample is voided, Intake publishes a `sample-history-invalidated` event
-to NATS with the sample identity. Consumers reload its authoritative results,
+to NATS with the sample identity, retrying until it is stored in the
+`SAMPLE_EVENTS` stream. Consumers reload its authoritative results,
 exclude all of its readings, and rebuild affected derived state.
 
 Messages have stable identities,

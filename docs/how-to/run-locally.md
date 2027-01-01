@@ -48,7 +48,8 @@ StatefulSet with a PersistentVolumeClaim for JetStream's storage directory.
 
 ### NATS streams
 
-Intake owns the `TEST_RESULTS` and `TEST_OUTCOMES` streams. It creates them
+Intake owns the `TEST_RESULTS`, `TEST_OUTCOMES`, and `SAMPLE_EVENTS`
+streams. It creates them
 when it connects to NATS, and applies its current settings to existing ones,
 so no separate setup step is needed on any platform. Set these in `.env`,
 or in Intake's environment, to change the limits:
@@ -58,6 +59,7 @@ or in Intake's environment, to change the limits:
 | `TEST_RESULTS_MAX_BYTES`  | `268435456` (256 MiB) | Size of the queue of submissions       |
 | `TEST_OUTCOMES_MAX_BYTES` | `67108864` (64 MiB)   | Size of the retained outcomes          |
 | `TEST_OUTCOMES_MAX_AGE`   | `10m`                 | How long an outcome is retained        |
+| `SAMPLE_EVENTS_MAX_BYTES` | `67108864` (64 MiB)   | Size of the retained sample events     |
 
 A change takes effect when Intake restarts. Queued submissions never expire.
 A full queue refuses new submissions and keeps those it has, including when
@@ -122,7 +124,8 @@ results:
 just seed-data
 ```
 
-The seed SQL inserts unsigned results. `just seed-data` signs them using
+The seed SQL inserts an unsigned sample and results. `just seed-data` signs
+them using
 `HASH_KEY` from `.env` when configured, then establishes the initial chain
 baseline. Without a key, it uses SHA-256.
 `just digest-results` runs the signing and baseline steps independently.

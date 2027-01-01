@@ -9,6 +9,7 @@ export type Permission =
   | 'submitTestResult'
   | 'manageSubscriptions'
   | 'viewIntegrity'
+  | 'voidSamples'
 
 export function hasPermission(
   session: { roles: readonly string[]; passwordChangeRequired?: boolean } | null | undefined,
@@ -22,12 +23,14 @@ export function hasPermission(
     case 'viewProduct':
       return session.roles.includes('Technician') || session.roles.includes('Quality Manager')
     case 'viewSamples':
+      return session.roles.includes('Technician') || session.roles.includes('Quality Manager')
     case 'submitTestResult':
       return session.roles.includes('Technician')
     case 'manageSubscriptions':
       // Subscription management has no assigned role yet.
       return true
     case 'viewIntegrity':
+    case 'voidSamples':
       return session.roles.includes('Quality Manager')
   }
 }

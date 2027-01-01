@@ -26,7 +26,8 @@ var (
 // TestResultRepository stores test results. It does not verify digests.
 type TestResultRepository interface {
 	// Add saves a result, including its identity and times, if its sample is in TESTING. It returns ErrSampleNotFound,
-	// ErrSampleNotTesting, ErrDuplicateResult, or ErrDuplicateSubmission otherwise.
+	// ErrSampleNotTesting, ErrSampleIntegrity, ErrDuplicateResult, or
+	// ErrDuplicateSubmission otherwise.
 	Add(ctx context.Context, item *models.TestResult) (uuid.UUID, error)
 	// GetOne returns a result by identity, or ErrTestResultNotFound.
 	GetOne(ctx context.Context, id uuid.UUID) (*models.TestResult, error)
@@ -112,15 +113,11 @@ func (r *TestResultRepositoryPG) Add(ctx context.Context, item *models.TestResul
 		return uuid.Nil, err
 	}
 	defer tx.Rollback(ctx)
-	var status string
-	err = tx.QueryRow(ctx, `select status from samples where serial_number = $1 for share`, item.SerialNumber).Scan(&status)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return uuid.Nil, ErrSampleNotFound
-	}
+	sample, err := (&SampleRepositoryPG{db: r.db, keys: r.keys}).lockVerified(ctx, tx, item.SerialNumber, "for share")
 	if err != nil {
 		return uuid.Nil, err
 	}
-	if status != "TESTING" {
+	if sample.Status != "TESTING" {
 		return uuid.Nil, ErrSampleNotTesting
 	}
 	var head chainHead

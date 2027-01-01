@@ -39,15 +39,15 @@ in a separate environment, such as a Kubernetes namespace.
 - Results must be retained indefinitely unless an external process
   manages retention.
 - Voiding is a terminal, sample-level exception for input errors. It must
-  update the sample record without changing its recorded results. Voiding sets
-  the sample status to `INVALIDATED`; the sample cannot receive new results or
-  return to `TESTING`. The sample records the acting user, timestamp, and
-  reason, and may include an optional comment.
-- Current effective-result queries and the normal result interface, including
-  submission outcomes, must exclude every result from a voided sample. All of
-  its results remain available for authorized audit queries.
-- Current effective results must be exposed through a materialized view with
-  one row per result from a non-voided sample.
+  update the sample record without changing its recorded results. Only a sample
+  available for testing can be voided; a completed sample must be reopened
+  first. Voiding sets the sample status to `INVALIDATED`; the sample cannot
+  receive new results or return to `TESTING`. The sample records the acting
+  user, timestamp, and reason, and may include an optional comment. The reason
+  comes from a configured list.
+- Queries that expect active results, including the normal result interface and
+  submission outcomes, must exclude every result from a voided sample. Voided
+  results remain stored.
 - Results from a voided sample must be excluded from future subscription
   matching and statistical calculations.
 - When a sample is voided, Intake must publish a NATS
@@ -61,12 +61,11 @@ in a separate environment, such as a Kubernetes namespace.
 - Only a Quality Manager who has not submitted any recorded result for the
   sample may void it. The check covers all of the sample's results. A sample
   with a result that has no recorded submitter cannot be voided.
-- The system must support both queries of all of a sample's results and queries
-  of current effective results.
 - The intake service must compute a digest for every result and sample record
   and verify it when the record is read. A sample's digest covers its identity,
   product, status, and void details, and is updated on every status change.
-  A missing digest fails verification. The digest must use HMAC-SHA-256 when an
+  A missing digest fails verification. A sample that fails verification cannot
+  be changed or receive results, and its digest is not replaced. The digest must use HMAC-SHA-256 when an
   HMAC key is configured and SHA-256 otherwise, over a deterministic canonical
   JSON representation of the record.
 - Recorded results must form one verifiable installation-wide chain.

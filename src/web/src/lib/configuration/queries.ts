@@ -27,3 +27,16 @@ export const productQueries = {
         queryFn: () => getProduct(partNumber),
     }),
 }
+
+async function getVoidReasons(): Promise<string[]> {
+    const response = await fetch(`${apiUrl}/config/void-reasons`, {credentials: 'include'});
+    if (!response.ok) throw new Error('Could not load void reasons');
+    return response.json();
+}
+
+export const voidReasonQueries = {
+    all: () => ({
+        queryKey: ['void-reasons'] as const,
+        queryFn: getVoidReasons,
+    }),
+}
