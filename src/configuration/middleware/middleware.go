@@ -3,6 +3,7 @@ package middleware
 import (
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -41,6 +42,19 @@ func SharedSecret(secret string) gin.HandlerFunc {
 			return
 		}
 		c.Next()
+	}
+}
+
+// RequireRole rejects a user without role, as forwarded by the gateway.
+func RequireRole(role string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		for _, held := range strings.Split(c.GetHeader("X-User-Roles"), ",") {
+			if strings.TrimSpace(held) == role {
+				c.Next()
+				return
+			}
+		}
+		c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": role + " permission required"})
 	}
 }
 

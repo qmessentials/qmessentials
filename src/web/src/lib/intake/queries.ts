@@ -1,3 +1,4 @@
+import type {SerialCheck} from "@/lib/configuration/types.ts";
 import {apiUrl} from "../api.ts";
 import {Sample} from "./types.ts";
 
@@ -26,5 +27,23 @@ export const sampleQueries = {
     sample: (serialNumber: string) => ({
         queryKey: sampleKeys.sample(serialNumber),
         queryFn: () => getSample(serialNumber),
+    }),
+}
+
+async function checkSerial(serialNumber: string, partNumber: string): Promise<SerialCheck> {
+    const response = await fetch(`${apiUrl}/intake/serial-checks`, {
+        method: 'POST', headers: {'Content-Type': 'application/json'}, credentials: 'include',
+        body: JSON.stringify({serialNumber, partNumber}),
+    });
+    if (!response.ok) throw new Error('Could not check the serial number');
+    return response.json();
+}
+
+export const serialCheckQueries = {
+    check: (serialNumber: string, partNumber: string) => ({
+        queryKey: ['serial-check', partNumber, serialNumber] as const,
+        queryFn: () => checkSerial(serialNumber, partNumber),
+        // The product's parser may change between checks.
+        staleTime: 0,
     }),
 }

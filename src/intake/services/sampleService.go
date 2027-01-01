@@ -164,6 +164,27 @@ func (s *SampleService) Register(ctx context.Context, user auth.User,
 	return sample, nil
 }
 
+// CheckSerial returns the metadata that registering a sample would store,
+// without creating one.
+func (s *SampleService) CheckSerial(ctx context.Context, user auth.User,
+	serialNumber, partNumber string) (json.RawMessage, error) {
+	if !user.HasRole(auth.TechnicianRole) && !user.HasRole(auth.QualityManagerRole) {
+		return nil, ErrForbidden
+	}
+	serialNumber, partNumber = strings.TrimSpace(serialNumber), strings.TrimSpace(partNumber)
+	if serialNumber == "" || partNumber == "" {
+		return nil, ErrInvalidSample
+	}
+	product, err := s.configuration.GetProductMetadata(ctx, partNumber)
+	if errors.Is(err, clients.ErrProductNotFound) {
+		return nil, ErrUnknownProduct
+	}
+	if err != nil {
+		return nil, errors.Join(ErrProductUnverified, err)
+	}
+	return parseMetadata(product, serialNumber)
+}
+
 // parseMetadata returns the metadata in a serial number, or nil if the product
 // has no parser.
 func parseMetadata(product *models.ProductMetadata, serialNumber string) (json.RawMessage, error) {

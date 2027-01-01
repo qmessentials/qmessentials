@@ -63,6 +63,14 @@ func TestParseRejects(t *testing.T) {
 	}
 }
 
+func TestSchemaFailureNamesTheField(t *testing.T) {
+	_, err := parse(t, selector, schema, "KE-00000-00001")
+	const want = "serial number cannot be parsed: julian: minimum: got 0, want 1"
+	if err == nil || err.Error() != want {
+		t.Errorf("error = %v; want %q", err, want)
+	}
+}
+
 func TestParseAnchorsEveryAlternative(t *testing.T) {
 	schema := `{"properties": {"a": {}, "b": {}}}`
 	if _, err := parse(t, `(?P<a>A)|(?P<b>B)`, schema, "AX"); !errors.Is(err, ErrUnparseable) {

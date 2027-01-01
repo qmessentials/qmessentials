@@ -10,11 +10,14 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as UsersRouteImport } from './routes/users'
+import { Route as ProductsRouteImport } from './routes/products'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as IntegrityRouteImport } from './routes/integrity'
 import { Route as ChangePasswordRouteImport } from './routes/change-password'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as ProductsIndexRouteImport } from './routes/products.index'
 import { Route as TestingSamplesRouteImport } from './routes/testing/samples'
+import { Route as ProductsPartNumberRouteImport } from './routes/products.$partNumber'
 import { Route as MonitoringSubscriptionsRouteImport } from './routes/monitoring/subscriptions'
 import { Route as TestingSamplesIndexRouteImport } from './routes/testing/samples.index'
 import { Route as MonitoringSubscriptionsIndexRouteImport } from './routes/monitoring/subscriptions.index'
@@ -25,6 +28,11 @@ import { Route as MonitoringSubscriptionsSubscriptionIdEditRouteImport } from '.
 const UsersRoute = UsersRouteImport.update({
   id: '/users',
   path: '/users',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProductsRoute = ProductsRouteImport.update({
+  id: '/products',
+  path: '/products',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LoginRoute = LoginRouteImport.update({
@@ -47,10 +55,20 @@ const IndexRoute = IndexRouteImport.update({
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ProductsIndexRoute = ProductsIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => ProductsRoute,
+} as any)
 const TestingSamplesRoute = TestingSamplesRouteImport.update({
   id: '/testing/samples',
   path: '/testing/samples',
   getParentRoute: () => rootRouteImport,
+} as any)
+const ProductsPartNumberRoute = ProductsPartNumberRouteImport.update({
+  id: '/$partNumber',
+  path: '/$partNumber',
+  getParentRoute: () => ProductsRoute,
 } as any)
 const MonitoringSubscriptionsRoute = MonitoringSubscriptionsRouteImport.update({
   id: '/monitoring/subscriptions',
@@ -92,9 +110,12 @@ export interface FileRoutesByFullPath {
   '/change-password': typeof ChangePasswordRoute
   '/integrity': typeof IntegrityRoute
   '/login': typeof LoginRoute
+  '/products': typeof ProductsRouteWithChildren
   '/users': typeof UsersRoute
   '/monitoring/subscriptions': typeof MonitoringSubscriptionsRouteWithChildren
+  '/products/$partNumber': typeof ProductsPartNumberRoute
   '/testing/samples': typeof TestingSamplesRouteWithChildren
+  '/products/': typeof ProductsIndexRoute
   '/monitoring/subscriptions/new': typeof MonitoringSubscriptionsNewRoute
   '/monitoring/subscriptions/': typeof MonitoringSubscriptionsIndexRoute
   '/testing/samples/': typeof TestingSamplesIndexRoute
@@ -107,6 +128,8 @@ export interface FileRoutesByTo {
   '/integrity': typeof IntegrityRoute
   '/login': typeof LoginRoute
   '/users': typeof UsersRoute
+  '/products/$partNumber': typeof ProductsPartNumberRoute
+  '/products': typeof ProductsIndexRoute
   '/monitoring/subscriptions/new': typeof MonitoringSubscriptionsNewRoute
   '/monitoring/subscriptions': typeof MonitoringSubscriptionsIndexRoute
   '/testing/samples': typeof TestingSamplesIndexRoute
@@ -119,9 +142,12 @@ export interface FileRoutesById {
   '/change-password': typeof ChangePasswordRoute
   '/integrity': typeof IntegrityRoute
   '/login': typeof LoginRoute
+  '/products': typeof ProductsRouteWithChildren
   '/users': typeof UsersRoute
   '/monitoring/subscriptions': typeof MonitoringSubscriptionsRouteWithChildren
+  '/products/$partNumber': typeof ProductsPartNumberRoute
   '/testing/samples': typeof TestingSamplesRouteWithChildren
+  '/products/': typeof ProductsIndexRoute
   '/monitoring/subscriptions/new': typeof MonitoringSubscriptionsNewRoute
   '/monitoring/subscriptions/': typeof MonitoringSubscriptionsIndexRoute
   '/testing/samples/': typeof TestingSamplesIndexRoute
@@ -135,9 +161,12 @@ export interface FileRouteTypes {
     | '/change-password'
     | '/integrity'
     | '/login'
+    | '/products'
     | '/users'
     | '/monitoring/subscriptions'
+    | '/products/$partNumber'
     | '/testing/samples'
+    | '/products/'
     | '/monitoring/subscriptions/new'
     | '/monitoring/subscriptions/'
     | '/testing/samples/'
@@ -150,6 +179,8 @@ export interface FileRouteTypes {
     | '/integrity'
     | '/login'
     | '/users'
+    | '/products/$partNumber'
+    | '/products'
     | '/monitoring/subscriptions/new'
     | '/monitoring/subscriptions'
     | '/testing/samples'
@@ -161,9 +192,12 @@ export interface FileRouteTypes {
     | '/change-password'
     | '/integrity'
     | '/login'
+    | '/products'
     | '/users'
     | '/monitoring/subscriptions'
+    | '/products/$partNumber'
     | '/testing/samples'
+    | '/products/'
     | '/monitoring/subscriptions/new'
     | '/monitoring/subscriptions/'
     | '/testing/samples/'
@@ -176,6 +210,7 @@ export interface RootRouteChildren {
   ChangePasswordRoute: typeof ChangePasswordRoute
   IntegrityRoute: typeof IntegrityRoute
   LoginRoute: typeof LoginRoute
+  ProductsRoute: typeof ProductsRouteWithChildren
   UsersRoute: typeof UsersRoute
   MonitoringSubscriptionsRoute: typeof MonitoringSubscriptionsRouteWithChildren
   TestingSamplesRoute: typeof TestingSamplesRouteWithChildren
@@ -188,6 +223,13 @@ declare module '@tanstack/react-router' {
       path: '/users'
       fullPath: '/users'
       preLoaderRoute: typeof UsersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/products': {
+      id: '/products'
+      path: '/products'
+      fullPath: '/products'
+      preLoaderRoute: typeof ProductsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/login': {
@@ -218,12 +260,26 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/products/': {
+      id: '/products/'
+      path: '/'
+      fullPath: '/products/'
+      preLoaderRoute: typeof ProductsIndexRouteImport
+      parentRoute: typeof ProductsRoute
+    }
     '/testing/samples': {
       id: '/testing/samples'
       path: '/testing/samples'
       fullPath: '/testing/samples'
       preLoaderRoute: typeof TestingSamplesRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/products/$partNumber': {
+      id: '/products/$partNumber'
+      path: '/$partNumber'
+      fullPath: '/products/$partNumber'
+      preLoaderRoute: typeof ProductsPartNumberRouteImport
+      parentRoute: typeof ProductsRoute
     }
     '/monitoring/subscriptions': {
       id: '/monitoring/subscriptions'
@@ -270,6 +326,20 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface ProductsRouteChildren {
+  ProductsPartNumberRoute: typeof ProductsPartNumberRoute
+  ProductsIndexRoute: typeof ProductsIndexRoute
+}
+
+const ProductsRouteChildren: ProductsRouteChildren = {
+  ProductsPartNumberRoute: ProductsPartNumberRoute,
+  ProductsIndexRoute: ProductsIndexRoute,
+}
+
+const ProductsRouteWithChildren = ProductsRoute._addFileChildren(
+  ProductsRouteChildren,
+)
+
 interface MonitoringSubscriptionsRouteChildren {
   MonitoringSubscriptionsNewRoute: typeof MonitoringSubscriptionsNewRoute
   MonitoringSubscriptionsIndexRoute: typeof MonitoringSubscriptionsIndexRoute
@@ -308,6 +378,7 @@ const rootRouteChildren: RootRouteChildren = {
   ChangePasswordRoute: ChangePasswordRoute,
   IntegrityRoute: IntegrityRoute,
   LoginRoute: LoginRoute,
+  ProductsRoute: ProductsRouteWithChildren,
   UsersRoute: UsersRoute,
   MonitoringSubscriptionsRoute: MonitoringSubscriptionsRouteWithChildren,
   TestingSamplesRoute: TestingSamplesRouteWithChildren,

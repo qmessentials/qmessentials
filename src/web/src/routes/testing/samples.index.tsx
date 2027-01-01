@@ -6,6 +6,8 @@ import { productQueries } from '@/lib/configuration/queries.ts'
 import { Input } from '@/components/ui/input.tsx'
 import { Button } from '@/components/ui/button.tsx'
 import { useState } from 'react'
+import { serialCheckQueries } from '@/lib/intake/queries.ts'
+import { SerialCheckResult } from '@/components/SerialCheckResult.tsx'
 import {
   Table,
   TableBody,
@@ -26,6 +28,16 @@ function TestingSamples() {
   const [serialNumber, setSerialNumber] = useState('')
   const [partNumber, setPartNumber] = useState('')
   const [search, setSearch] = useState('')
+  // Checked when the field is left, so that no error appears while typing.
+  // Intake checks again when the sample is registered.
+  const [leftSerial, setLeftSerial] = useState('')
+  const serial = serialNumber.trim()
+  const part = partNumber.trim()
+  const knownProduct = products?.some(product => product.partNumber === part) ?? false
+  const serialCheck = useQuery({
+    ...serialCheckQueries.check(serial, part),
+    enabled: knownProduct && serial !== '' && serial === leftSerial,
+  })
   const create = useMutation({
     ...sampleMutations.create(),
     onSuccess: () => {
@@ -51,9 +63,16 @@ function TestingSamples() {
             <option key={product.id} value={product.partNumber} label={product.productName} />
           ))}
         </datalist>
-        <Input aria-label="New serial number" placeholder="Serial number" value={serialNumber} onChange={e => setSerialNumber(e.target.value)} required className="max-w-xs" />
+        <Input aria-label="New serial number" placeholder="Serial number" value={serialNumber} onChange={e => { setSerialNumber(e.target.value); setLeftSerial('') }} onBlur={() => setLeftSerial(serial)} required className="max-w-xs" />
         <Button type="submit" disabled={create.isPending}>Register sample</Button>
       </form>
+      <div className="-mt-6 mb-6">
+        {/* A product without a parser accepts any serial number, so say nothing. */}
+        {serial === leftSerial && serialCheck.data && (!serialCheck.data.valid || serialCheck.data.metadata) &&
+          <SerialCheckResult check={serialCheck.data} />}
+        {serial === leftSerial && serialCheck.error &&
+          <p role="alert" className="text-sm text-red-600">{serialCheck.error.message}</p>}
+      </div>
       {productsLoading && <p className="mb-4 text-sm text-gray-500">Loading products…</p>}
       {productsError && <p role="alert" className="mb-4 text-red-600">{productsError.message}</p>}
       {create.error && <p role="alert" className="mb-4 text-red-600">{create.error.message}</p>}

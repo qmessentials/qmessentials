@@ -71,6 +71,41 @@ func registerSample(samples *services.SampleService) gin.HandlerFunc {
 	}
 }
 
+// checkSerial says whether a serial number could be registered for a product.
+// A serial number that cannot be parsed is an answer, not a failed request.
+func checkSerial(samples *services.SampleService) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		var input struct {
+			SerialNumber string `json:"serialNumber"`
+			PartNumber   string `json:"partNumber"`
+		}
+		if err := c.ShouldBindJSON(&input); err != nil {
+			input.SerialNumber, input.PartNumber = "", ""
+		}
+		metadata, err := samples.CheckSerial(c.Request.Context(), currentUser(c), input.SerialNumber, input.PartNumber)
+		switch {
+		case errors.Is(err, services.ErrForbidden):
+			abort(c, http.StatusForbidden, "Technician permission required")
+		case errors.Is(err, services.ErrInvalidSample):
+			abort(c, http.StatusBadRequest, "Serial number and product are required")
+		case errors.Is(err, services.ErrUnknownProduct):
+			abort(c, http.StatusBadRequest, "Product does not exist")
+		case errors.Is(err, services.ErrProductUnverified):
+			fail(c, http.StatusBadGateway, err, "Could not validate product")
+		case errors.Is(err, services.ErrUnparseable):
+			c.JSON(http.StatusOK, gin.H{"valid": false, "error": err.Error()})
+		case errors.Is(err, services.ErrParserUnusable):
+			_ = c.Error(err)
+			c.JSON(http.StatusOK, gin.H{"valid": false,
+				"error": "The product's serial-number parser is not set up correctly"})
+		case err != nil:
+			fail(c, http.StatusInternalServerError, err, "Could not check the serial number")
+		default:
+			c.JSON(http.StatusOK, gin.H{"valid": true, "metadata": metadata})
+		}
+	}
+}
+
 func changeSampleStatus(samples *services.SampleService) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var input struct {

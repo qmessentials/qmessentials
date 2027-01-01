@@ -12,6 +12,8 @@ import (
 	"strings"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
+	"golang.org/x/text/language"
+	"golang.org/x/text/message"
 )
 
 var (
@@ -145,9 +147,35 @@ func (r *Regex) Parse(serialNumber string) (map[string]any, error) {
 		metadata[name] = value
 	}
 	if err := r.schema.Validate(metadata); err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrUnparseable, err)
+		return nil, fmt.Errorf("%w: %s", ErrUnparseable, describe(err))
 	}
 	return metadata, nil
+}
+
+// describe lists what a schema rejected, without naming the schema itself.
+func describe(err error) string {
+	var failure *jsonschema.ValidationError
+	if !errors.As(err, &failure) {
+		return err.Error()
+	}
+	printer := message.NewPrinter(language.English)
+	var problems []string
+	var walk func(*jsonschema.ValidationError)
+	walk = func(e *jsonschema.ValidationError) {
+		if len(e.Causes) == 0 {
+			problem := e.ErrorKind.LocalizedString(printer)
+			if field := strings.Join(e.InstanceLocation, "."); field != "" {
+				problem = field + ": " + problem
+			}
+			problems = append(problems, problem)
+		}
+		for _, cause := range e.Causes {
+			walk(cause)
+		}
+	}
+	walk(failure)
+	slices.Sort(problems)
+	return strings.Join(problems, "; ")
 }
 
 // convert turns captured text into a value of a JSON type. Numbers keep all of

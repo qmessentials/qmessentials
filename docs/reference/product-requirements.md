@@ -65,7 +65,8 @@ in a separate environment, such as a Kubernetes namespace.
   and verify it when the record is read. A sample's digest covers its identity,
   product, status, and void details, and is updated on every status change.
   A missing digest fails verification. A sample that fails verification cannot
-  be changed or receive results, and its digest is not replaced. The digest must use HMAC-SHA-256 when an
+  be changed or receive results, and its digest is not replaced. The digest
+  must use HMAC-SHA-256 when an
   HMAC key is configured and SHA-256 otherwise, over a deterministic canonical
   JSON representation of the record.
 - Recorded results must form one verifiable installation-wide chain.

@@ -16,6 +16,35 @@ type ProductRepository interface {
 	GetMetadataByPartNumber(ctx context.Context, partNumber string) (*models.ProductMetadata, error)
 	ListProducts(ctx context.Context, activeOnly bool) ([]models.Product, error)
 	ListActiveTestConfigurations(ctx context.Context, partNumber string) ([]models.ProductTestConfiguration, error)
+	// UpdateProduct sets a product's name and parser, removing the parser if it
+	// is nil. It returns sql.ErrNoRows for an unknown product.
+	UpdateProduct(ctx context.Context, partNumber, productName string, parser *models.Parser) error
+}
+
+// UpdateProduct implements ProductRepository.
+func (r *ProductRepositoryPG) UpdateProduct(ctx context.Context, partNumber, productName string,
+	parser *models.Parser) error {
+	var parserType, selector, schema *string
+	if parser != nil {
+		text := string(parser.Schema)
+		parserType, selector, schema = &parser.Type, &parser.Selector, &text
+	}
+	result, err := r.db.ExecContext(ctx, `
+		update products
+		set product_name = $2, metadata_type = $3, metadata_selector = $4,
+			metadata_schema = $5, updated_at = now()
+		where part_number = $1`, partNumber, productName, parserType, selector, schema)
+	if err != nil {
+		return err
+	}
+	changed, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if changed == 0 {
+		return sql.ErrNoRows
+	}
+	return nil
 }
 
 type ProductRepositoryPG struct {

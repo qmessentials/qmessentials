@@ -60,6 +60,26 @@ func (productLookup) GetProductMetadata(_ context.Context, part string) (*models
 	return &models.ProductMetadata{}, nil
 }
 
+func TestSerialCheckCreatesNothing(t *testing.T) {
+	store := &sampleStore{}
+	router := newRouter(store, &captureQueue{}, nil)
+	for role, want := range map[string]int{"Technician": http.StatusOK, "Administrator": http.StatusForbidden} {
+		req := httptest.NewRequest("POST", "/serial-checks",
+			bytes.NewBufferString(`{"serialNumber":"S1","partNumber":"P1"}`))
+		req.Header.Set("X-Internal-Token", "secret")
+		req.Header.Set("X-User-Id", "user")
+		req.Header.Set("X-User-Roles", role)
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, req)
+		if response.Code != want {
+			t.Errorf("%s: %d, want %d", role, response.Code, want)
+		}
+	}
+	if store.sample != nil {
+		t.Error("a check created a sample")
+	}
+}
+
 func TestSampleLifecycle(t *testing.T) {
 	store := &sampleStore{}
 	router := newRouter(store, &captureQueue{}, nil)

@@ -1,4 +1,4 @@
-import {Product} from "@/lib/configuration/types.ts";
+import {Parser, Product, SerialCheck} from "@/lib/configuration/types.ts";
 import {apiUrl} from "@/lib/api.ts";
 
 export const productKeys = {
@@ -13,7 +13,8 @@ async function getProducts(activeOnly: boolean): Promise<Product[]> {
 }
 
 async function getProduct(partNumber: string) : Promise<Product> {
-    const response = await fetch(`${apiUrl}/config/products/${partNumber}`, {credentials: 'include'});
+    const response = await fetch(`${apiUrl}/config/products/${encodeURIComponent(partNumber)}`, {credentials: 'include'});
+    if (!response.ok) throw new Error('Could not load the product');
     return response.json();
 }
 
@@ -38,5 +39,30 @@ export const voidReasonQueries = {
     all: () => ({
         queryKey: ['void-reasons'] as const,
         queryFn: getVoidReasons,
+    }),
+}
+
+async function getParser(partNumber: string): Promise<Parser | null> {
+    const response = await fetch(`${apiUrl}/config/products/${encodeURIComponent(partNumber)}/parser`, {credentials: 'include'});
+    if (!response.ok) throw new Error('Could not load the parser');
+    return (await response.json()).parser;
+}
+
+async function testParser(input: {selector: string; schema: unknown; serialNumber: string}): Promise<SerialCheck> {
+    const response = await fetch(`${apiUrl}/config/parser-tests`, {
+        method: 'POST', headers: {'Content-Type': 'application/json'}, credentials: 'include', body: JSON.stringify(input),
+    });
+    if (!response.ok) throw new Error('Could not try the parser');
+    return response.json();
+}
+
+export const parserQueries = {
+    parser: (partNumber: string) => ({
+        queryKey: ['parser', partNumber] as const,
+        queryFn: () => getParser(partNumber),
+    }),
+    test: (input: {selector: string; schema: unknown; serialNumber: string}) => ({
+        queryKey: ['parser-test', input] as const,
+        queryFn: () => testParser(input),
     }),
 }

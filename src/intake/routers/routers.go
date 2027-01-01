@@ -39,6 +39,7 @@ func Setup(samples *services.SampleService, results *services.TestResultService,
 	r.GET("/samples", listSamples(samples))
 	r.GET("/samples/:serialNumber", getSample(samples))
 	r.POST("/samples", registerSample(samples))
+	r.POST("/serial-checks", checkSerial(samples))
 	r.PATCH("/samples/:serialNumber/status", changeSampleStatus(samples))
 
 	r.POST("/samples/:serialNumber/void", voidSample(samples))

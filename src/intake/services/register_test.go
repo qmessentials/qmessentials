@@ -26,6 +26,11 @@ func (r *createRecorder) Create(_ context.Context, serial, part string,
 	return &models.Sample{SerialNumber: serial, PartNumber: part, Metadata: metadata}, nil
 }
 
+// Get returns the sample as it was created.
+func (r *createRecorder) GetBySerialNumber(context.Context, string) (*models.Sample, error) {
+	return &models.Sample{SerialNumber: "KE-25012", Status: "TESTING", Metadata: r.metadata}, nil
+}
+
 type parserLookup struct {
 	clients.ConfigurationClient
 	product models.ProductMetadata
@@ -65,5 +70,27 @@ func TestRegisterParsesSerialNumber(t *testing.T) {
 		if got := string(samples.metadata); got != test.want {
 			t.Errorf("%s: metadata = %s, want %s", name, got, test.want)
 		}
+	}
+}
+
+func TestStoredMetadataSurvivesParserChange(t *testing.T) {
+	regex, selector := "regex", `(?P<line>[A-Z]{2})-\d+`
+	schema := json.RawMessage(`{"properties": {"line": {}}}`)
+	lookup := &parserLookup{product: models.ProductMetadata{
+		MetadataType: &regex, MetadataSelector: &selector, MetadataSchema: schema}}
+	technician := auth.User{UserID: "t", Roles: []string{auth.TechnicianRole}}
+	service := NewSampleService(&createRecorder{}, lookup, digest.Keys{})
+	ctx := context.Background()
+	if _, err := service.Register(ctx, technician, "KE-25012", "P1"); err != nil {
+		t.Fatal(err)
+	}
+	changed := `(?P<line>\d+)`
+	lookup.product.MetadataSelector = &changed
+	sample, err := service.Get(ctx, "KE-25012")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := string(sample.Metadata); got != `{"line":"KE"}` {
+		t.Errorf("metadata = %s", got)
 	}
 }

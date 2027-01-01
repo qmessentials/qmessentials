@@ -92,5 +92,7 @@ func Setup(productRepo repositories.ProductRepository, voidReasons repositories.
 		c.JSON(http.StatusOK, product)
 	})
 
+	registerProductEditing(authorized, productRepo)
+
 	return r
 }

@@ -75,6 +75,66 @@ func (r productRepositoryStub) ListActiveTestConfigurations(context.Context, str
 	return nil, nil
 }
 
+func (r productRepositoryStub) UpdateProduct(context.Context, string, string, *models.Parser) error {
+	return nil
+}
+
+func TestProductEditing(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	router := Setup(productRepositoryStub{}, nil, "secret")
+	const good = `{"productName":"Case","parser":{"type":"regex","selector":"(?<a>x)","schema":{"properties":{"a":{}}}}}`
+	for name, test := range map[string]struct {
+		role, method, path, body string
+		status                   int
+		contains                 string
+	}{
+		"save":          {"Quality Manager", "PUT", "/products/P1", good, http.StatusNoContent, ""},
+		"remove parser": {"Quality Manager", "PUT", "/products/P1", `{"productName":"Case"}`, http.StatusNoContent, ""},
+		"technician":    {"Technician", "PUT", "/products/P1", good, http.StatusForbidden, ""},
+		"no name":       {"Quality Manager", "PUT", "/products/P1", `{"productName":" "}`, http.StatusBadRequest, "name"},
+		"bad parser": {"Quality Manager", "PUT", "/products/P1",
+			`{"productName":"Case","parser":{"type":"regex","selector":"x","schema":{}}}`,
+			http.StatusBadRequest, "named capture group"},
+		"try it": {"Quality Manager", "POST", "/parser-tests",
+			`{"selector":"(?<a>x)","schema":{"properties":{"a":{}}},"serialNumber":"x"}`,
+			http.StatusOK, `"metadata":{"a":"x"}`},
+		"technician tries": {"Technician", "POST", "/parser-tests", `{}`, http.StatusForbidden, ""},
+	} {
+		request := httptest.NewRequest(test.method, test.path, strings.NewReader(test.body))
+		request.Header.Set("X-Internal-Token", "secret")
+		request.Header.Set("X-User-Id", "user")
+		request.Header.Set("X-User-Roles", test.role)
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, request)
+		if response.Code != test.status || !strings.Contains(response.Body.String(), test.contains) {
+			t.Errorf("%s: %d %s", name, response.Code, response.Body.String())
+		}
+	}
+}
+
+func TestProductEditingRequiresAuthentication(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	router := Setup(productRepositoryStub{}, nil, "secret")
+	for _, route := range [][2]string{
+		{"GET", "/products/P1/parser"}, {"PUT", "/products/P1"}, {"POST", "/parser-tests"},
+	} {
+		for name, headers := range map[string]map[string]string{
+			"no token": {"X-User-Id": "user", "X-User-Roles": qualityManagerRole},
+			"no user":  {"X-Internal-Token": "secret", "X-User-Roles": qualityManagerRole},
+		} {
+			request := httptest.NewRequest(route[0], route[1], strings.NewReader(`{}`))
+			for header, value := range headers {
+				request.Header.Set(header, value)
+			}
+			response := httptest.NewRecorder()
+			router.ServeHTTP(response, request)
+			if response.Code != http.StatusUnauthorized {
+				t.Errorf("%s %s, %s: %d", route[0], route[1], name, response.Code)
+			}
+		}
+	}
+}
+
 func TestGetInternalProductMetadata(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	metadataType := "regex"
