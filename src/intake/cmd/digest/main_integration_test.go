@@ -102,7 +102,15 @@ func TestStoredDigests(t *testing.T) {
 		if result.HashValue, err = keys.SignTestResult(result); err != nil {
 			t.Fatal(err)
 		}
-		if _, err = results.Add(ctx, &result); err != nil {
+		_, err = db.Exec(ctx, `insert into test_results
+			(id, serial_number, part_number, canonical_test_name, modifiers, test_result, unit,
+			decimal_places, min_value, max_value, hash_value, submitted_by, submission_id, created_at, updated_at)
+			values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
+			result.ID, result.SerialNumber, result.PartNumber, result.CanonicalTestName,
+			result.Modifiers, result.TestResult, result.Unit, result.DecimalPlaces,
+			result.MinValue, result.MaxValue, result.HashValue, result.SubmittedBy,
+			result.SubmissionID, result.CreatedAt, result.UpdatedAt)
+		if err != nil {
 			t.Fatal(err)
 		}
 		return result.ID

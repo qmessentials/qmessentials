@@ -27,33 +27,52 @@ the insert over a canonical JSON form of everything recorded, including the
 result's identity and times. The `v1` names that form. A change to it needs a
 new version, since stored results never change.
 
-How digests are computed is set for the whole installation, not recorded on
-each row. With `HASH_KEY` set, every result must verify with HMAC-SHA-256,
-so relabelling a changed row as unkeyed does not help. Without it, digests are
-plain SHA-256. To rotate a key, set the new one as `HASH_KEY` and list the old
-ones, separated by commas, in `HASH_RETIRED_KEYS`; keys therefore cannot
-contain commas. Verification tries each. Keep a retired key for as long as any
-result uses it.
+The installation selects the digest algorithm. A configured `HASH_KEY` uses
+HMAC-SHA-256 for every result; an empty key uses plain SHA-256. Verification
+uses the active key and each key in the comma-separated `HASH_RETIRED_KEYS`
+list. To rotate a key, set the new `HASH_KEY` and retain the old one in that
+list for as long as any result uses it. Keys cannot contain commas.
 
-Configuring a first key leaves earlier unkeyed results failing verification
-until they are deliberately re-signed with
-`just digest-results -resign-unkeyed`, with the key in `.env`. Only digests
-that still verify are replaced, but an unkeyed digest cannot show that a row
-was left alone by someone able to write to the database.
+Before the first chain baseline, `just digest-results -resign-unkeyed` can
+sign verified unkeyed results with a newly configured `HASH_KEY`. An unkeyed
+digest offers no assurance against changes made by someone with database
+write access. After the baseline, changing to a first HMAC key requires a
+controlled migration of the result digests and chain.
 
 Intake verifies results when it reads them. A result is `verified`,
 `mismatched` (changed, or signed with a key that is not configured), `missing`
 (stored without a digest), or `unverifiable` (a version Intake does not know).
 
-## Samples and responses
+## Result chain
+
+Each result has one installation-wide sequence number, an epoch, the preceding
+chain hash, and its own chain hash. The chain hash covers the result digest,
+sequence, epoch, and preceding hash. Intake advances a separate head row in the
+same database transaction as a new result. Committed sequence numbers are
+contiguous. The retained head makes deletion of the newest result detectable
+while that head remains trustworthy.
+
+The initial baseline verifies existing result digests and chains the results
+by creation time and ID. Its integrity guarantee begins with the rows
+present when the baseline is established.
+
+Intake checks the head before each insert and neighboring links when reading
+a result. It scans the full chain at startup and at least every 24 hours,
+reading bounded batches and reporting progress. Integrity failures become
+durable incident events visible to Quality Managers.
+
+The response policy supports `warn`, `quarantine`, and `halt`. The default,
+`quarantine`, blocks new results for affected samples. A gap with no known
+sample blocks all new result intake. The policy is set with
+`RESULT_INTEGRITY_POLICY`.
+
+Restoring authentic rows can make the chain verify again. For an unresolved
+break, a Quality Manager can record a reason and start a new epoch for future
+results. The earlier chain and incident events remain available for audit.
+
+## Sample digests
 
 Samples have their own digests. Voiding a sample changes its status and void
 details while leaving its results untouched. Restoring an older sample row
 and digest can reverse that void without detection; this is an accepted
 limit of the sample-voiding design.
-
-When verification fails, the default response quarantines samples known to
-be affected and halts new result intake if a missing result cannot be tied
-to a sample. Quality Managers must be able to see unresolved failures.
-Recovery preserves the evidence of the break rather than silently replacing
-the stored digests.

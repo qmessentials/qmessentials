@@ -8,6 +8,7 @@ export type Permission =
   | 'viewSamples'
   | 'submitTestResult'
   | 'manageSubscriptions'
+  | 'viewIntegrity'
 
 export function hasPermission(
   session: { roles: readonly string[]; passwordChangeRequired?: boolean } | null | undefined,
@@ -26,6 +27,8 @@ export function hasPermission(
     case 'manageSubscriptions':
       // Subscription management has no assigned role yet.
       return true
+    case 'viewIntegrity':
+      return session.roles.includes('Quality Manager')
   }
 }
 

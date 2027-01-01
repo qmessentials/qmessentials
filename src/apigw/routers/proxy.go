@@ -77,6 +77,16 @@ func hasPermission(roles []string, method, service, route string) bool {
 			return hasRole(auth.TechnicianRole) || hasRole(auth.QualityManagerRole)
 		}
 	case "intake":
+		if method == http.MethodGet && len(parts) == 1 && parts[0] == "integrity" {
+			return hasRole(auth.QualityManagerRole)
+		}
+		if method == http.MethodPost && len(parts) == 2 && parts[0] == "integrity" && parts[1] == "epochs" {
+			return hasRole(auth.QualityManagerRole)
+		}
+		if method == http.MethodPost && len(parts) == 4 && parts[0] == "integrity" &&
+			parts[1] == "incidents" && validID(parts[2]) && parts[3] == "resolve" {
+			return hasRole(auth.QualityManagerRole)
+		}
 		if method == http.MethodGet && len(parts) == 1 && parts[0] == "samples" {
 			return hasRole(auth.TechnicianRole) || hasRole(auth.QualityManagerRole)
 		}

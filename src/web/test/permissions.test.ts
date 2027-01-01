@@ -10,6 +10,7 @@ const cases: { permission: Permission; allowed: string[][]; denied: string[][] }
   { permission: 'viewSamples', allowed: [['Technician']], denied: [[], ['Administrator'], ['Quality Manager']] },
   { permission: 'submitTestResult', allowed: [['Technician']], denied: [[], ['Administrator'], ['Quality Manager']] },
   { permission: 'manageSubscriptions', allowed: [[], ['Administrator'], ['Technician']], denied: [] },
+  { permission: 'viewIntegrity', allowed: [['Quality Manager']], denied: [[], ['Technician'], ['Administrator']] },
 ]
 
 for (const { permission, allowed, denied } of cases) {

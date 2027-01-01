@@ -120,6 +120,7 @@ services:
       CONFIG_URL: "http://configuration:8081"
       HASH_KEY: "${HASH_KEY:-}"
       HASH_RETIRED_KEYS: "${HASH_RETIRED_KEYS:-}"
+      RESULT_INTEGRITY_POLICY: "${RESULT_INTEGRITY_POLICY:-quarantine}"
       NATS_URL: "${NATS_URL:-nats://nats:4222}"
       TEST_RESULTS_MAX_BYTES: "${TEST_RESULTS_MAX_BYTES:-}"
       TEST_OUTCOMES_MAX_BYTES: "${TEST_OUTCOMES_MAX_BYTES:-}"

@@ -39,6 +39,12 @@ type TestResultService struct {
 	queue         messaging.SubmissionQueue
 	outcomes      messaging.OutcomeReader
 	keys          digest.Keys
+	integrity     *IntegrityService
+}
+
+// SetIntegrityService gates result entry using the most recent chain scan.
+func (s *TestResultService) SetIntegrityService(integrity *IntegrityService) {
+	s.integrity = integrity
 }
 
 // NewTestResultService returns a test result service that signs and verifies
@@ -73,6 +79,11 @@ func (s *TestResultService) Submit(ctx context.Context, user auth.User,
 		return ErrIncompleteSubmission
 	}
 	submission.SubmittedBy = user.UserID
+	if s.integrity != nil {
+		if err := s.integrity.CheckEntry(submission.SerialNumber); err != nil {
+			return err
+		}
+	}
 	return s.queue.Enqueue(ctx, submission)
 }
 
@@ -88,6 +99,11 @@ func (s *TestResultService) Outcomes(ctx context.Context, user auth.User,
 // Record validates a queued submission and saves it as a test result. A
 // Rejection is a final decision; any other error is temporary.
 func (s *TestResultService) Record(ctx context.Context, submission models.TestResultSubmission) error {
+	if s.integrity != nil {
+		if err := s.integrity.CheckEntry(submission.SerialNumber); err != nil {
+			return err
+		}
+	}
 	// A redelivered submission that was already saved is accepted, not a duplicate.
 	if recorded, err := s.alreadyRecorded(ctx, submission); recorded || err != nil {
 		return err
@@ -159,6 +175,13 @@ func (s *TestResultService) Record(ctx context.Context, submission models.TestRe
 	case errors.Is(err, repositories.ErrDuplicateSubmission):
 		_, err = s.alreadyRecorded(ctx, submission)
 		return err
+	case errors.Is(err, repositories.ErrChainBroken), errors.Is(err, repositories.ErrChainUninitialized):
+		if s.integrity != nil {
+			if scanErr := s.integrity.Scan(ctx); scanErr != nil {
+				slog.Error("result chain scan after rejected insert failed", "error", scanErr)
+			}
+		}
+		return fmt.Errorf("save test result: %w", err)
 	case err != nil:
 		return fmt.Errorf("save test result: %w", err)
 	}
@@ -175,7 +198,27 @@ func (s *TestResultService) alreadyRecorded(ctx context.Context, submission mode
 	}
 	if status := s.keys.VerifyTestResult(*existing); status != digest.Verified {
 		slog.Warn("test result failed verification", "resultId", existing.ID, "integrity", status)
+		if s.integrity != nil {
+			if err := s.integrity.Observe(ctx, *existing, status); err != nil {
+				return false, fmt.Errorf("record integrity incident: %w", err)
+			}
+		}
 		return false, Rejection("The result recorded for this submission failed its integrity check")
+	}
+	if chain, ok := s.results.(repositories.ResultChainVerifier); ok {
+		status, err := chain.VerifyNeighbors(ctx, *existing)
+		if err != nil {
+			return false, fmt.Errorf("verify recorded submission chain: %w", err)
+		}
+		if status != digest.Verified {
+			slog.Warn("test result chain failed verification", "resultId", existing.ID, "integrity", status)
+			if s.integrity != nil {
+				if err := s.integrity.Observe(ctx, *existing, status); err != nil {
+					return false, fmt.Errorf("record integrity incident: %w", err)
+				}
+			}
+			return false, Rejection("The result recorded for this submission failed its integrity check")
+		}
 	}
 	if existing.SerialNumber != submission.SerialNumber ||
 		existing.CanonicalTestName != submission.CanonicalTestName ||
