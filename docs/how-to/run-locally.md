@@ -5,6 +5,7 @@
 - Docker with Docker Compose
 - Go, for running or testing services outside containers
 - Node.js and npm, for the web application
+- Node.js and npm, for building the website outside Docker
 - Python 3, for SQL linting
 - [`just`](https://github.com/casey/just), for repository commands
 
@@ -13,6 +14,8 @@
 The Compose file supplies development defaults for most service settings.
 Create or update the root `.env` for values specific to your machine.
 The web application reads its development settings from `src/web/.env.development`.
+Copy `src/web/.env.example` there if it does not exist. Set `VITE_HELP_URL` to
+the full documentation URL when the site is hosted at another address.
 
 Do not commit credentials or production secrets.
 
@@ -24,10 +27,15 @@ From the repository root, run:
 just run-services
 ```
 
-This builds and starts PostgreSQL, NATS, database migrations, the API gateway,
-and the backend services defined in `docker-compose.yml`.
+This builds and starts the website, PostgreSQL, NATS, database migrations,
+the API gateway, and the backend services defined in `docker-compose.yml`.
 
 The API gateway listens on `http://localhost:8080`.
+The website is available at `http://localhost:4321`, with documentation at
+`http://localhost:4321/docs/`. Set `SITE_PORT` in the root `.env` to change
+the host port, then update `VITE_HELP_URL` in `src/web/.env.development` to
+match. The website is a separate static service; it can also be built and
+started by itself with `docker compose up --build site`.
 PostgreSQL is exposed to the host on port `5433`,
 and NATS exposes its client and monitoring ports on `4222` and `8222` respectively.
 Compose mounts the `nats-data` volume at JetStream's storage directory,
@@ -83,6 +91,22 @@ just run-web
 
 The web application starts at `http://localhost:5174` by default. Vite prints
 the browser URL when it starts.
+Open the application and select **Help** in the top navigation. It opens the
+documentation in a new tab. To verify a custom Help destination, set
+`VITE_HELP_URL` in `src/web/.env.development`, restart Vite, and select
+**Help** again.
+
+## Build the website outside Docker
+
+From `src/site`, install dependencies and build the static site:
+
+```sh
+npm ci
+npm run build
+```
+
+Run `npm run dev` there to preview the website locally at
+`http://localhost:4321`. The built files are in `src/site/dist`.
 
 ## Run database migrations manually
 

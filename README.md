@@ -13,6 +13,7 @@ system shape.
 ## Repository layout
 
 - `src/web`: React browser application
+- `src/site`: Astro website and Starlight product help
 - `src/apigw`: browser-facing Go API gateway
 - `src/configuration`: product and test configuration service
 - `src/intake`: sample and test-result intake service

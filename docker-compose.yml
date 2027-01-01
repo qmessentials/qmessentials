@@ -1,4 +1,13 @@
 services:
+  site:
+    build:
+      context: ./src/site
+      dockerfile: Dockerfile
+    ports:
+      - "${SITE_PORT:-4321}:80"
+    networks:
+      - qmessentials-network
+
   postgres:
     image: postgres:18-alpine
     ports:

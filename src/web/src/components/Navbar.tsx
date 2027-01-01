@@ -8,6 +8,7 @@ const Navbar: React.FC = () => {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const session = useQuery(sessionQueries.current());
+  const helpUrl = import.meta.env.VITE_HELP_URL ?? 'http://localhost:4321/docs/';
   const logout = useMutation({
     mutationFn: logOut,
     onSuccess: async () => {
@@ -34,6 +35,8 @@ const Navbar: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-4">
+            <a href={helpUrl} target="_blank" rel="noopener noreferrer"
+              className="text-gray-900 dark:text-white">Help</a>
             {session.data ? (
               <>
                 <span className="text-gray-900 dark:text-white">{session.data.userId}</span>
