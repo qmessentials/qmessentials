@@ -62,6 +62,8 @@ that a capability exists merely because documentation describes it.
 - For changes under `src/web`, run `npm run lint` and `npm run build` there.
 - For SQL changes, run `just lint-sql`.
 - Use `git diff --check` before handing work back.
+- Check the full [Definition of Done](docs/reference/definition-of-done.md)
+  before considering a work item complete.
 
 If a relevant command cannot be run, state that explicitly in the handoff.
 
@@ -82,8 +84,9 @@ If a relevant command cannot be run, state that explicitly in the handoff.
   from actions users can perform now.
 - Keep explanation documents focused on stable concepts and intended system
   direction rather than maintaining a feature-by-feature implementation log.
-- Record an accepted, consequential architecture choice as an ADR under
-  `docs/architecture`. Use `adr new "Decision title"` when available.
+- Record an architecture choice as an ADR under `docs/architecture` when it
+  has a high cost to change later or alters the fundamental nature of the
+  system. Use `adr new "Decision title"` when available.
 - Put newly discovered work, including unprioritized work, in work-app (see
   Work planning), not in `docs/work-tracker-inbox.md`. Remove inbox entries
   after transferring them to work-app.
