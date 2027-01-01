@@ -42,7 +42,7 @@ func newStreamFixture(t *testing.T) *streamFixture {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	t.Cleanup(cancel)
-	for _, name := range []string{SubmissionStream, OutcomeStream} {
+	for _, name := range []string{SubmissionStream, OutcomeStream, SampleEventStream} {
 		if _, err := js.Stream(ctx, name); !errors.Is(err, jetstream.ErrStreamNotFound) {
 			t.Fatalf("%s: use an empty disposable server (%v)", name, err)
 		}

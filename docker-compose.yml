@@ -146,6 +146,7 @@ services:
       TEST_RESULTS_MAX_BYTES: "${TEST_RESULTS_MAX_BYTES:-}"
       TEST_OUTCOMES_MAX_BYTES: "${TEST_OUTCOMES_MAX_BYTES:-}"
       TEST_OUTCOMES_MAX_AGE: "${TEST_OUTCOMES_MAX_AGE:-}"
+      SAMPLE_EVENTS_MAX_BYTES: "${SAMPLE_EVENTS_MAX_BYTES:-}"
     depends_on:
       postgres:
         condition: service_healthy

@@ -23,6 +23,12 @@ type ConfigurationClient interface {
 	GetProductTestConfigurations(ctx context.Context, partNumber string) ([]configuration.ProductTestConfiguration, error)
 }
 
+// VoidReasonClient reads the reasons a sample may be voided for.
+type VoidReasonClient interface {
+	// GetVoidReasons returns the active reasons.
+	GetVoidReasons(ctx context.Context) ([]string, error)
+}
+
 // ErrProductNotFound means the configuration service has no such product.
 var ErrProductNotFound = errors.New("product not found")
 
@@ -86,4 +92,26 @@ func (c *ConfigurationClientHTTP) getProductResource(ctx context.Context, partNu
 		return fmt.Errorf("decode product %s: %w", resource, err)
 	}
 	return nil
+}
+
+// GetVoidReasons implements VoidReasonClient.
+func (c *ConfigurationClientHTTP) GetVoidReasons(ctx context.Context) ([]string, error) {
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+"/void-reasons", nil)
+	if err != nil {
+		return nil, fmt.Errorf("create void reasons request: %w", err)
+	}
+	request.Header.Set("X-Internal-Token", c.apiSharedSecret)
+	response, err := c.client.Do(request)
+	if err != nil {
+		return nil, fmt.Errorf("get void reasons: %w", err)
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("get void reasons: unexpected status %s", response.Status)
+	}
+	var reasons []string
+	if err = json.NewDecoder(response.Body).Decode(&reasons); err != nil {
+		return nil, fmt.Errorf("decode void reasons: %w", err)
+	}
+	return reasons, nil
 }

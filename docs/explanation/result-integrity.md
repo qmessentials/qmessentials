@@ -72,7 +72,19 @@ results. The earlier chain and incident events remain available for audit.
 
 ## Sample digests
 
-Samples have their own digests. Voiding a sample changes its status and void
-details while leaving its results untouched. Restoring an older sample row
-and digest can reverse that void without detection; this is an accepted
-limit of the sample-voiding design.
+Each sample has its own digest, covering its identity, product, status, and
+void details, made with the same keys as result digests. Intake sets it at
+registration, replaces it on each status change, and verifies it when the
+sample is read. Before changing a sample or recording a result for it, Intake
+verifies the digest in the same transaction. A sample that fails is not
+changed or re-signed.
+
+Samples created before sample digests existed are signed once, when Intake
+first starts with them. A digest that goes missing later is not filled in.
+`just digest-results -resign-unkeyed` re-signs verified unkeyed samples along
+with results, and only before the result chain starts. A retired key must stay
+in `HASH_RETIRED_KEYS` while any sample or result uses it.
+
+Voiding a sample changes its status and void details while leaving its results
+untouched. Restoring an older sample row and digest can reverse that void
+without detection; this is an accepted limit of the sample-voiding design.

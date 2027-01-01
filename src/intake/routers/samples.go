@@ -83,10 +83,51 @@ func changeSampleStatus(samples *services.SampleService) gin.HandlerFunc {
 			fail(c, http.StatusInternalServerError, err, "Could not fetch sample")
 		case errors.Is(err, services.ErrTransitionNotAllowed):
 			abort(c, http.StatusConflict, "Status transition is not allowed for this user")
+		case errors.Is(err, services.ErrSampleIntegrity):
+			abort(c, http.StatusConflict, sampleIntegrityMessage)
 		case errors.Is(err, services.ErrTransitionConflict):
 			abort(c, http.StatusConflict, "Sample status changed; refresh and retry")
 		case err != nil:
 			fail(c, http.StatusInternalServerError, err, "Could not update sample")
+		default:
+			c.JSON(http.StatusOK, sample)
+		}
+	}
+}
+
+const sampleIntegrityMessage = "The sample failed its integrity check and cannot be changed"
+
+func voidSample(samples *services.SampleService) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		var input struct {
+			Reason  string `json:"reason"`
+			Comment string `json:"comment"`
+		}
+		// As with registration, permission is checked before the body matters.
+		if err := c.ShouldBindJSON(&input); err != nil {
+			input.Reason, input.Comment = "", ""
+		}
+		sample, err := samples.Void(c.Request.Context(), currentUser(c), c.Param("serialNumber"),
+			input.Reason, input.Comment)
+		switch {
+		case errors.Is(err, services.ErrForbidden):
+			abort(c, http.StatusForbidden, "Quality Manager permission required")
+		case errors.Is(err, services.ErrInvalidVoidReason):
+			abort(c, http.StatusBadRequest, "Choose a void reason")
+		case errors.Is(err, services.ErrReasonsUnverified):
+			fail(c, http.StatusBadGateway, err, "Could not validate the void reason")
+		case errors.Is(err, services.ErrSampleNotFound):
+			abort(c, http.StatusNotFound, "Sample not found")
+		case errors.Is(err, services.ErrSampleIntegrity):
+			abort(c, http.StatusConflict, sampleIntegrityMessage)
+		case errors.Is(err, services.ErrSampleNotTesting):
+			abort(c, http.StatusConflict, "Only a sample in TESTING can be voided")
+		case errors.Is(err, services.ErrNotIndependent):
+			abort(c, http.StatusConflict, "You submitted a result for this sample, so another Quality Manager must void it")
+		case errors.Is(err, services.ErrUnattributedResult):
+			abort(c, http.StatusConflict, "The sample has a result with no recorded submitter and cannot be voided")
+		case err != nil:
+			fail(c, http.StatusInternalServerError, err, "Could not void sample")
 		default:
 			c.JSON(http.StatusOK, sample)
 		}

@@ -22,9 +22,19 @@ async function changeSampleStatus(input: {serialNumber: string; status: string})
     return response.json();
 }
 
+async function voidSample(input: {serialNumber: string; reason: string; comment: string}) {
+    const response = await fetch(`${apiUrl}/intake/samples/${encodeURIComponent(input.serialNumber)}/void`, {
+        method: 'POST', headers: {'Content-Type': 'application/json'}, credentials: 'include',
+        body: JSON.stringify({reason: input.reason, comment: input.comment}),
+    });
+    if (!response.ok) throw await requestError(response);
+    return response.json();
+}
+
 export const sampleMutations = {
     create: () => ({mutationFn: createSample}),
     changeStatus: () => ({mutationFn: changeSampleStatus}),
+    void: () => ({mutationFn: voidSample}),
 };
 
 // A random (version 4) UUID. crypto.randomUUID only exists on HTTPS and

@@ -45,7 +45,7 @@ func main() {
 	slog.Info("successfully connected to database")
 
 	productRepo := repositories.NewProductRepositoryPG(db)
-	r := routers.Setup(productRepo, mustGetEnv("API_SHARED_SECRET"))
+	r := routers.Setup(productRepo, repositories.NewVoidReasonRepositoryPG(db), mustGetEnv("API_SHARED_SECRET"))
 
 	slog.Info("starting server", "port", port)
 	if err = r.Run(":" + port); err != nil {

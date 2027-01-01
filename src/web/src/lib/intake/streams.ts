@@ -7,7 +7,7 @@ const reconnectDelay = 5000
 // Outcomes are pushed by the server, so this subscribes rather than fetches.
 // It lists this user's outcomes for one sample, oldest first. Callers remount
 // (key by serial number) when the sample changes.
-export function useTestResultOutcomes(serialNumber: string, onAccepted: () => void) {
+export function useTestResultOutcomes(serialNumber: string, onAccepted: () => void, enabled: boolean) {
     const [outcomes, setOutcomes] = useState<TestResultOutcome[]>([])
     const [connected, setConnected] = useState(true)
     const accepted = useRef(onAccepted)
@@ -17,6 +17,7 @@ export function useTestResultOutcomes(serialNumber: string, onAccepted: () => vo
     }, [onAccepted])
 
     useEffect(() => {
+        if (!enabled) return
         let source: EventSource
         let timer: ReturnType<typeof setTimeout>
         const connect = () => {
@@ -43,7 +44,7 @@ export function useTestResultOutcomes(serialNumber: string, onAccepted: () => vo
             clearTimeout(timer)
             source.close()
         }
-    }, [serialNumber])
+    }, [serialNumber, enabled])
 
     return {outcomes, connected}
 }

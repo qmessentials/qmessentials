@@ -1,3 +1,9 @@
+-- Reasons a Quality Manager can choose when voiding a sample.
+insert into void_reasons (reason)
+values ('ENTRY ERROR'),
+('OTHER')
+on conflict (reason) do nothing;
+
 insert into products (part_number, product_name)
 values ('KE-TST-TC00001', 'Toaster Case 1'),
 ('KE-TST-HE00001', 'Toaster Heating Element 1'),
@@ -645,14 +651,14 @@ select
     false
 from p, t;
 
-insert into samples (serial_number, part_number, status) values (
-    'KETST-000001-001', 'KE-TST-TC00001', 'TESTING'
+insert into samples (serial_number, part_number, status, hash_value) values (
+    'KETST-000001-001', 'KE-TST-TC00001', 'TESTING', 'unsigned'
 );
 
 -- =============================================================================
 -- SAMPLE RESULTS
--- SQL cannot compute a digest, so these are stored as unsigned. `just seed-data`
--- signs them after loading this script.
+-- SQL cannot compute a digest, so these, and the sample above, are stored as
+-- unsigned. `just seed-data` signs them after loading this script.
 -- =============================================================================
 
 insert into test_results

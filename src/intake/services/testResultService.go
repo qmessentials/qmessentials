@@ -93,7 +93,42 @@ func (s *TestResultService) Outcomes(ctx context.Context, user auth.User,
 	if !s.CanSubmit(user) {
 		return nil, ErrForbidden
 	}
-	return s.outcomes.Read(ctx, user.UserID, after)
+	ctx, cancel := context.WithCancel(ctx)
+	stored, err := s.outcomes.Read(ctx, user.UserID, after)
+	if err != nil {
+		cancel()
+		return nil, err
+	}
+	return s.withoutVoided(ctx, cancel, stored), nil
+}
+
+// withoutVoided drops the accepted outcomes of voided samples. It ends the
+// stream if it cannot tell, so that the reader resumes where it left off.
+func (s *TestResultService) withoutVoided(ctx context.Context, cancel context.CancelFunc,
+	stored <-chan messaging.StoredOutcome) <-chan messaging.StoredOutcome {
+	current := make(chan messaging.StoredOutcome)
+	go func() {
+		defer close(current)
+		defer cancel()
+		for outcome := range stored {
+			if outcome.Outcome.Status == models.OutcomeAccepted {
+				sample, err := s.samples.Find(ctx, outcome.Outcome.SerialNumber)
+				if err != nil && !errors.Is(err, repositories.ErrSampleNotFound) {
+					slog.Error("could not check the sample of an outcome", "error", err)
+					return
+				}
+				if err == nil && sample.Status == statusInvalidated {
+					continue
+				}
+			}
+			select {
+			case current <- outcome:
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
+	return current
 }
 
 // Record validates a queued submission and saves it as a test result. A
@@ -170,6 +205,8 @@ func (s *TestResultService) Record(ctx context.Context, submission models.TestRe
 		return Rejection("Sample not found")
 	case errors.Is(err, repositories.ErrSampleNotTesting):
 		return Rejection("Sample is not available for testing")
+	case errors.Is(err, repositories.ErrSampleIntegrity):
+		return Rejection("Sample failed its integrity check")
 	case errors.Is(err, repositories.ErrDuplicateResult):
 		return Rejection("A result is already recorded for this test")
 	case errors.Is(err, repositories.ErrDuplicateSubmission):

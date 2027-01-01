@@ -22,6 +22,13 @@ func (s *sampleStore) GetBySerialNumber(_ context.Context, serial string) (*mode
 	}
 	return s.sample, nil
 }
+func (s *sampleStore) Find(ctx context.Context, serial string) (*models.Sample, error) {
+	return s.GetBySerialNumber(ctx, serial)
+}
+func (s *sampleStore) Void(context.Context, string, repositories.Void,
+	func([]*string) error) (*models.Sample, error) {
+	return nil, repositories.ErrSampleNotFound
+}
 func (s *sampleStore) Create(_ context.Context, serial, part string) (*models.Sample, error) {
 	if s.sample != nil && s.sample.SerialNumber == serial {
 		return nil, repositories.ErrDuplicateSerial

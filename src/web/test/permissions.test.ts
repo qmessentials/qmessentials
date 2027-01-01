@@ -7,10 +7,11 @@ import { hasPermission, requireSession, type Permission } from '../src/lib/permi
 const cases: { permission: Permission; allowed: string[][]; denied: string[][] }[] = [
   { permission: 'manageUsers', allowed: [['Administrator']], denied: [[], ['Technician'], ['Quality Manager']] },
   { permission: 'viewProduct', allowed: [['Technician'], ['Quality Manager']], denied: [[], ['Administrator']] },
-  { permission: 'viewSamples', allowed: [['Technician']], denied: [[], ['Administrator'], ['Quality Manager']] },
+  { permission: 'viewSamples', allowed: [['Technician'], ['Quality Manager']], denied: [[], ['Administrator']] },
   { permission: 'submitTestResult', allowed: [['Technician']], denied: [[], ['Administrator'], ['Quality Manager']] },
   { permission: 'manageSubscriptions', allowed: [[], ['Administrator'], ['Technician']], denied: [] },
   { permission: 'viewIntegrity', allowed: [['Quality Manager']], denied: [[], ['Technician'], ['Administrator']] },
+  { permission: 'voidSamples', allowed: [['Quality Manager']], denied: [[], ['Technician'], ['Administrator']] },
 ]
 
 for (const { permission, allowed, denied } of cases) {

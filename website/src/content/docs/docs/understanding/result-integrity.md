@@ -45,6 +45,18 @@ QMEssentials pauses new result entry while a scan is running
 or if a scan cannot complete,
 except when the installation is explicitly configured to use the warn policy.
 
+## How samples are checked
+
+Each sample also has a digest, covering its serial number, product, status, and
+any void details. QMEssentials checks it when the sample is read and before any
+change to the sample or its results. If the check fails, the sample's page says
+so, and the sample cannot be changed, voided, or given new results. A failed
+sample check is not listed on the **Result integrity** page.
+
+Restoring an earlier copy of a sample together with its earlier digest would not
+be detected. This could reverse a [void](/docs/how-to/void-a-sample/) for
+someone with direct access to the database.
+
 ## What happens when a break is found
 
 A failed check becomes an integrity incident

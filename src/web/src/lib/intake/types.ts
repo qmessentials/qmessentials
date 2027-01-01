@@ -6,6 +6,12 @@ export interface Sample {
     createdAt: Date
     updatedAt: Date
     testResults?: TestResult[]
+    integrity?: 'verified' | 'missing' | 'mismatched' | 'unverifiable'
+    // Set only on a voided sample.
+    voidedBy?: string
+    voidedAt?: string
+    voidReason?: string
+    voidComment?: string
 }
 
 export interface SubmitTestResultInput {
