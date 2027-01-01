@@ -128,6 +128,16 @@ function EditSample({ serialNumber }: { serialNumber: string }) {
               </Select>
             </Field>
           </FieldGroup>
+          {sample?.metadata && Object.keys(sample.metadata).length > 0 && (
+            <dl aria-label="Sample metadata" className="flex flex-wrap gap-x-8 gap-y-2">
+              {Object.entries(sample.metadata).map(([name, value]) => (
+                <div key={name}>
+                  <dt className="text-sm font-medium">{name}</dt>
+                  <dd className="text-gray-900 dark:text-white">{String(value)}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
           {(sample?.status === "TESTING" || sample?.status === "COMPLETED") && <Button type="submit" disabled={!status || status === sample?.status || changeStatus.isPending}>Update status</Button>}
           {changeStatus.error && <p role="alert" className="text-red-600">{changeStatus.error.message}</p>}
         </form>

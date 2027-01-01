@@ -1,6 +1,8 @@
 package digest
 
 import (
+	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -40,5 +42,40 @@ func TestSampleDigestCoversIdentityStatusAndVoid(t *testing.T) {
 	sample.HashValue = ""
 	if got := keys.VerifySample(sample); got != Missing {
 		t.Errorf("no digest: %s", got)
+	}
+}
+
+func TestSampleDigestCoversMetadata(t *testing.T) {
+	keys := NewKeys("key")
+	sample := models.Sample{ID: 1, SerialNumber: "S1", PartNumber: "P1", Status: "TESTING"}
+	plain, err := keys.SignSample(sample)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sample.Metadata = json.RawMessage(`{"line":"KE","julian":25012}`)
+	signed, err := keys.SignSample(sample)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(plain, "v1:") || !strings.HasPrefix(signed, "v2:") {
+		t.Fatalf("versions: %s, %s", plain, signed)
+	}
+	for name, test := range map[string]struct {
+		metadata, hash string
+		want           Status
+	}{
+		"reformatted": {`{"julian": 25012, "line": "KE"}`, signed, Verified},
+		"changed":     {`{"julian":25013,"line":"KE"}`, signed, Mismatched},
+		"removed":     {"", signed, Mismatched},
+		"added":       {`{"line":"KE"}`, plain, Mismatched},
+	} {
+		changed := sample
+		changed.HashValue, changed.Metadata = test.hash, nil
+		if test.metadata != "" {
+			changed.Metadata = json.RawMessage(test.metadata)
+		}
+		if got := keys.VerifySample(changed); got != test.want {
+			t.Errorf("%s: %s, want %s", name, got, test.want)
+		}
 	}
 }

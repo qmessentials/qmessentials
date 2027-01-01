@@ -3,6 +3,7 @@ package routers
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -29,11 +30,13 @@ func (s *sampleStore) Void(context.Context, string, repositories.Void,
 	func([]*string) error) (*models.Sample, error) {
 	return nil, repositories.ErrSampleNotFound
 }
-func (s *sampleStore) Create(_ context.Context, serial, part string) (*models.Sample, error) {
+func (s *sampleStore) Create(_ context.Context, serial, part string,
+	metadata json.RawMessage) (*models.Sample, error) {
 	if s.sample != nil && s.sample.SerialNumber == serial {
 		return nil, repositories.ErrDuplicateSerial
 	}
-	s.sample = &models.Sample{SerialNumber: serial, PartNumber: part, Status: "TESTING"}
+	s.sample = &models.Sample{SerialNumber: serial, PartNumber: part, Status: "TESTING",
+		Metadata: metadata}
 	return s.sample, nil
 }
 func (s *sampleStore) Transition(_ context.Context, serial, from, to string) (*models.Sample, error) {

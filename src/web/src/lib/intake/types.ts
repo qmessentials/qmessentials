@@ -3,6 +3,8 @@ export interface Sample {
     partNumber: string
     serialNumber: string
     status: string
+    // Parsed from the serial number. Absent if the product had no parser.
+    metadata?: Record<string, string | number | boolean | null>
     createdAt: Date
     updatedAt: Date
     testResults?: TestResult[]

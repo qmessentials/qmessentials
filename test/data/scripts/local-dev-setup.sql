@@ -9,6 +9,19 @@ values ('KE-TST-TC00001', 'Toaster Case 1'),
 ('KE-TST-HE00001', 'Toaster Heating Element 1'),
 ('KE-TST-LF00001', 'Toaster Spring Lift 1');
 
+-- Parses serial numbers such as KETST-000001-001. The whole serial number must
+-- match. model is a string to keep its leading zeros.
+update products
+set
+    metadata_type = 'regex',
+    metadata_selector = '(?<type>[A-Z]+)-(?<model>\d+)-\d+',
+    metadata_schema = '{
+        "type": "object",
+        "properties": {"type": {"type": "string"}, "model": {"type": "string"}},
+        "required": ["type", "model"]
+    }'
+where part_number = 'KE-TST-TC00001';
+
 -- =============================================================================
 -- Toaster Component Test Configurations — Demo / Testing Data
 -- Products: Toaster Case, Heating Element, Spring Lift
@@ -651,8 +664,10 @@ select
     false
 from p, t;
 
-insert into samples (serial_number, part_number, status, hash_value) values (
-    'KETST-000001-001', 'KE-TST-TC00001', 'TESTING', 'unsigned'
+-- Inserted directly, so the metadata that Intake would parse is given here.
+insert into samples (serial_number, part_number, status, metadata, hash_value) values (
+    'KETST-000001-001', 'KE-TST-TC00001', 'TESTING',
+    '{"type": "KETST", "model": "000001"}', 'unsigned'
 );
 
 -- =============================================================================

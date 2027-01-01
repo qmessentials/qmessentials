@@ -56,6 +56,11 @@ func registerSample(samples *services.SampleService) gin.HandlerFunc {
 			abort(c, http.StatusBadRequest, "Product does not exist")
 		case errors.Is(err, services.ErrProductUnverified):
 			fail(c, http.StatusBadGateway, err, "Could not validate product")
+		case errors.Is(err, services.ErrUnparseable):
+			abort(c, http.StatusUnprocessableEntity, err.Error())
+		case errors.Is(err, services.ErrParserUnusable):
+			fail(c, http.StatusInternalServerError, err,
+				"The product's serial-number parser is not set up correctly")
 		case errors.Is(err, services.ErrDuplicateSerial):
 			abort(c, http.StatusConflict, "Serial number already exists")
 		case err != nil:

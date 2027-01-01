@@ -2,6 +2,7 @@ package repositories
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -23,8 +24,10 @@ type SampleRepository interface {
 	Find(ctx context.Context, serialNumber string) (*models.Sample, error)
 	// GetBySerialNumber returns a sample and its test results, or ErrSampleNotFound.
 	GetBySerialNumber(ctx context.Context, serialNumber string) (*models.Sample, error)
-	// Create adds a sample in TESTING, or returns ErrDuplicateSerial.
-	Create(ctx context.Context, serialNumber, partNumber string) (*models.Sample, error)
+	// Create adds a sample in TESTING with its metadata, which may be nil, or
+	// returns ErrDuplicateSerial.
+	Create(ctx context.Context, serialNumber, partNumber string,
+		metadata json.RawMessage) (*models.Sample, error)
 	// Transition changes status only if the sample is still in from, and otherwise
 	// returns ErrTransitionConflict, or ErrSampleIntegrity if the sample fails
 	// verification. It does not decide whether the change is allowed.
@@ -68,12 +71,13 @@ func NewSampleRepositoryPG(db *pgxpool.Pool, keys ...digest.Keys) *SampleReposit
 }
 
 const selectSample = `select id, serial_number, part_number, status, voided_by, voided_at,
-	void_reason, void_comment, coalesce(hash_value, ''), created_at, updated_at from samples`
+	void_reason, void_comment, coalesce(hash_value, ''), created_at, updated_at, metadata from samples`
 
 func scanSample(row pgx.Row) (*models.Sample, error) {
 	var s models.Sample
 	err := row.Scan(&s.ID, &s.SerialNumber, &s.PartNumber, &s.Status, &s.VoidedBy, &s.VoidedAt,
-		&s.VoidReason, &s.VoidComment, &s.HashValue, &s.CreatedAt, &s.UpdatedAt)
+		&s.VoidReason, &s.VoidComment, &s.HashValue, &s.CreatedAt, &s.UpdatedAt,
+		&s.Metadata)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrSampleNotFound
 	}
@@ -122,16 +126,17 @@ func (r *SampleRepositoryPG) GetBySerialNumber(ctx context.Context, serialNumber
 }
 
 // Create implements SampleRepository.
-func (r *SampleRepositoryPG) Create(ctx context.Context, serialNumber, partNumber string) (*models.Sample, error) {
+func (r *SampleRepositoryPG) Create(ctx context.Context, serialNumber, partNumber string,
+	metadata json.RawMessage) (*models.Sample, error) {
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
 		return nil, err
 	}
 	defer tx.Rollback(ctx)
 	// The digest covers the identity, which the insert assigns.
-	sample, err := scanSample(tx.QueryRow(ctx, `insert into samples (serial_number, part_number, status)
-		values ($1, $2, 'TESTING') returning id, serial_number, part_number, status, voided_by, voided_at,
-		void_reason, void_comment, '', created_at, updated_at`, serialNumber, partNumber))
+	sample, err := scanSample(tx.QueryRow(ctx, `insert into samples (serial_number, part_number, status, metadata)
+		values ($1, $2, 'TESTING', $3) returning id, serial_number, part_number, status, voided_by, voided_at,
+		void_reason, void_comment, '', created_at, updated_at, metadata`, serialNumber, partNumber, metadata))
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 		return nil, ErrDuplicateSerial
