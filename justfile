@@ -3,12 +3,8 @@ set dotenv-load := true
 default:
     @just --list
 
-run-services:
+run:
     docker compose up --build
-
-[working-directory("src/web")]
-run-web:
-    npm run dev
 
 [working-directory("src/utils")]
 migrate-configuration:

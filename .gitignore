@@ -26,6 +26,8 @@ go.work.sum
 
 # env file
 .env*
+!.env.example
+!**/.env.example
 
 # Editor/IDE
 .idea/
@@ -36,3 +38,8 @@ go.work.sum
 
 # Python development tools
 .venv/
+
+# Node and Astro build output
+node_modules/
+.astro/
+dist/

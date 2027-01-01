@@ -1,0 +1,39 @@
+---
+const title = 'QMEssentials';
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="QMEssentials helps manufacturing teams configure tests, record sample results, and keep the context behind those results." />
+    <title>{title}</title>
+    <style>
+      :root { font-family: system-ui, sans-serif; color: #18242b; background: #f5f8f7; }
+      body { margin: 0; }
+      header, main, footer { max-width: 64rem; margin: auto; padding: 1.5rem; }
+      header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+      .brand { font-size: 1.3rem; font-weight: 750; }
+      a { color: #075b58; }
+      main { padding-top: clamp(3rem, 9vw, 7rem); padding-bottom: 6rem; }
+      h1 { font-size: clamp(2.5rem, 6vw, 4.5rem); line-height: 1.1; max-width: 15ch; margin-bottom: 1rem; }
+      p { font-size: 1.2rem; line-height: 1.6; max-width: 42rem; }
+      .button { display: inline-block; margin-top: 1rem; padding: .8rem 1.2rem; border-radius: .5rem; background: #075b58; color: white; font-weight: 650; text-decoration: none; }
+      .button:hover, .button:focus-visible { background: #063f3d; }
+      footer { border-top: 1px solid #cbd6d4; font-size: .9rem; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <span class="brand">QMEssentials</span>
+      <a href="/docs/">Help and documentation</a>
+    </header>
+    <main>
+      <h1>Keep quality results in context.</h1>
+      <p>QMEssentials is an early-stage quality management application for small and medium-sized manufacturers. It helps teams configure product tests, record results against manufacturing samples, and retain the context needed to interpret those results later.</p>
+      <a class="button" href="/docs/">Explore the documentation</a>
+    </main>
+    <footer>QMEssentials</footer>
+  </body>
+</html>

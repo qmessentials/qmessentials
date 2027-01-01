@@ -5,15 +5,19 @@ TanStack Query, Tailwind CSS, and Base UI.
 
 ## Run locally
 
-From this directory:
+From the repository root, run `just run` to build and start the application,
+website, and backend services in one Compose stack. See
+[Run QMEssentials locally](../../docs/how-to/run-locally.md) for URLs and
+configuration.
+
+To run the Vite development server outside Compose, from this directory:
 
 ```sh
 npm install
 npm run dev
 ```
 
-The development environment is configured through `.env.development`. For the
-complete system setup, see [Run QMEssentials locally](../../docs/how-to/run-locally.md).
+The standalone development server reads `.env.development`.
 
 ## Verify changes
 
